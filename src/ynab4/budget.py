@@ -50,6 +50,7 @@ class TransactionRow:
     allocations: list[CategoryAllocation]
     account_id: str | None = None
     payee_id: str | None = None
+    frequency: str | None = None
 
 
 class TransactionPage(list[TransactionRow]):
@@ -108,7 +109,7 @@ class Budget:
         payees = tuple(Payee.from_record(record) for record in active_records(snapshot, "payees"))
         payees_by_id = {payee.id: payee for payee in payees}
         posted = Transaction._by_account(records(snapshot, "transactions"), payees_by_id)
-        scheduled = Transaction._by_account(records(snapshot, "scheduledTransactions"), payees_by_id)
+        scheduled = Transaction._by_account(records(snapshot, "scheduledTransactions"), payees_by_id, scheduled=True)
         accounts = tuple(
             Account.from_record(record, posted_by_account=posted, scheduled_by_account=scheduled)
             for record in active_records(snapshot, "accounts")
@@ -164,8 +165,9 @@ class Budget:
         start: date | None = None, end: date | None = None,
         account_scope: Literal["all", "on_budget", "off_budget"] = "all",
         order: Literal["newest", "oldest"] = "newest", limit: int = 50, offset: int = 0,
+        scheduled: bool = False,
     ) -> TransactionPage:
-        """Return matching rows and the next offset, or None at the end of the results."""
+        """List posted entries by default, or saved schedules when scheduled=True."""
         if type(offset) is not int or offset < 0:
             raise ValueError("Offset must be a non-negative integer.")
         if type(limit) is not int or not 1 <= limit <= 200:
@@ -173,9 +175,10 @@ class Budget:
         if order not in ("newest", "oldest"):
             raise ValueError("Unknown transaction order.")
         names = self.categories | INCOME_CATEGORIES
-        category = self._resolve_category(category, names)
+        category = self._resolve_category(category, names, scheduled=scheduled)
         matches = self._matching_transactions(
             account, payee, start, end, account_scope, category, account_id=account_id, payee_id=payee_id,
+            scheduled=scheduled,
         )
         select = nlargest if order == "newest" else nsmallest
         # Stable ordering keeps same-day entries in snapshot order across pages.
@@ -195,6 +198,7 @@ class Budget:
                 amount=match.amount,
                 transaction_amount=entry.amount,
                 is_cleared=entry.is_cleared,
+                frequency=entry.frequency,
                 allocations=[
                     CategoryAllocation(
                         category=names.get(key, key),
@@ -206,15 +210,15 @@ class Budget:
             ))
         return rows
 
-    def _resolve_category(self, value: str | None, names: dict[str, str]) -> str | None:
+    def _resolve_category(self, value: str | None, names: dict[str, str], *, scheduled: bool = False) -> str | None:
         """Resolve active and historical IDs before looking up display names."""
         if value is None or value in names:
             return value
-        # Removed categories can still appear in posted entries and individual split parts.
+        # Removed categories can still appear in entries and individual split parts.
         if any(
             part.category_id == value
             for account in self.accounts
-            for entry in account.transactions()
+            for entry in (account.scheduled_transactions() if scheduled else account.transactions())
             for part in entry.splits or (entry,)
         ):
             return value
@@ -238,7 +242,7 @@ class Budget:
     def _matching_transactions(
         self, account: str | None, payee: str | None, start: date | None, end: date | None,
         account_scope: Literal["all", "on_budget", "off_budget"],
-        category: str | None, *, account_id: str | None, payee_id: str | None,
+        category: str | None, *, account_id: str | None, payee_id: str | None, scheduled: bool = False,
     ) -> Iterator[_TransactionMatch]:
         if account_scope not in ("all", "on_budget", "off_budget"):
             raise ValueError("Unknown account scope.")
@@ -255,7 +259,8 @@ class Budget:
                 continue
             if account_scope == "off_budget" and current.on_budget is not False:
                 continue
-            for entry in current.transactions(payee=selected_payee):
+            entries = current.scheduled_transactions if scheduled else current.transactions
+            for entry in entries(payee=selected_payee):
                 if entry.date is None:
                     raise ValueError("Incomplete YNAB transaction.")
                 if (start and entry.date < start) or (end and entry.date > end):

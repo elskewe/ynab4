@@ -85,6 +85,23 @@ def test_transaction_page_rejects_invalid_offsets(query_budget):
             saved.list_transactions(offset=offset)
 
 
+def test_scheduled_transactions(query_budget):
+    saved = Budget.open(query_budget)
+    rows = saved.list_transactions(scheduled=True, order="oldest", limit=1)
+    assert rows[0].account_id == "b" and rows[0].allocations[0].category == "Transfer"
+    assert rows.next_offset == 1
+    last = saved.list_transactions(scheduled=True, order="oldest", offset=rows.next_offset)
+    assert last.next_offset is None
+    assert last[0].frequency == "Monthly"
+    assert last[0].date == date(2027, 1, 15)
+    assert last[0].payee_id == "p2"
+    assert last[0].amount == -30
+    assert saved.list_transactions(scheduled=True, account_scope="on_budget") == last
+    assert saved.list_transactions(scheduled=True, end=date(2027, 1, 1)) == rows
+    assert saved.list_transactions(start=date(2027, 1, 1)) == []
+    assert saved.transaction_totals(start=date(2027, 1, 1)) == [TransactionTotal(None)]
+
+
 def test_discovered_categories_are_valid_filters(query_budget):
     saved = Budget.open(query_budget)
     for row in saved.list_categories():

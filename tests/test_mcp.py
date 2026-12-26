@@ -81,7 +81,7 @@ def test_stdio_queries(query_budget, use_env, executable):
             tools = (await session.list_tools()).tools
             assert {tool.name for tool in tools} == {
                 "list_accounts", "list_categories", "list_payees", "transactions", "list_transactions",
-                "account_balances", "monthly_budget",
+                "account_balances", "monthly_budget", "list_scheduled_transactions",
             }
             assert all(tool.annotations.readOnlyHint for tool in tools)
             assert all(tool.inputSchema["additionalProperties"] is False for tool in tools)
@@ -103,6 +103,16 @@ def test_stdio_queries(query_budget, use_env, executable):
                 {"id": "p2", "name": "Unused"},
             ]
             assert await query("list_transactions", payee="Unused") == []
+            scheduled = await query("list_scheduled_transactions")
+            assert [row["date"] for row in scheduled] == ["2027-01-01", "2027-01-15"]
+            assert scheduled[1]["frequency"] == "Monthly"
+            assert await query("list_scheduled_transactions", offset=1) == scheduled[1:]
+            payments = await query(
+                "list_scheduled_transactions", account_id="a", payee_id="p2", category="food",
+                start="2027-01-15", end="2027-01-15",
+            )
+            assert len(payments) == 1
+            assert payments[0]["amount"] == "-20" and payments[0]["transaction_amount"] == "-30"
             historical = await query("transactions", group_by="category", end="2026-11-30")
             category_id = historical[0]["category_id"]
             assert category_id == "old"
@@ -138,7 +148,7 @@ def test_stdio_queries(query_budget, use_env, executable):
             ) == [
                 {
                     "date": "2026-12-01", "account": "Checking", "payee": "Shop", "is_cleared": True,
-                    "account_id": "a", "payee_id": "p",
+                    "account_id": "a", "payee_id": "p", "frequency": None,
                     "amount": "-7.25", "transaction_amount": "-12.35",
                     "allocations": [{"category": "Food", "category_id": "food", "amount": "-7.25"}],
                 },

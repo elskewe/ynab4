@@ -72,6 +72,15 @@ def query_budget(budget):
         {**entry, "accountId": "b", "categoryId": "food", "amount": -100},
         {**entry, "isTombstone": True},
     ]
-    data["scheduledTransactions"] = [entry]
+    scheduled = {
+        "entityType": "scheduledTransaction", "accountId": "a", "payeeId": "p2",
+        "date": "2027-01-15", "amount": -30, "frequency": "Monthly",
+        "subTransactions": [{"categoryId": "food", "amount": -20}, {"categoryId": "books", "amount": -10}],
+    }
+    data["scheduledTransactions"] = [
+        scheduled,
+        {**entry, "accountId": "b", "date": "2027-01-01", "amount": -10, "targetAccountId": "a"},
+        {**scheduled, "isTombstone": True},
+    ]
     snapshot.write_text(json.dumps(data))
     return budget

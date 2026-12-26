@@ -60,7 +60,8 @@ def create_server(path: str | Path):
         instructions=(
             "Use list_accounts, list_categories and list_payees to find exact names and IDs. "
             "Use transactions for complete totals and list_transactions for individual entries. "
-            "Listings default to the 50 newest matches. "
+            "Use list_scheduled_transactions for saved schedules, earliest first. "
+            "Listings default to 50 matches. "
             'To compare spending with monthly_budget, use account_scope="on_budget" and the same month. '
             "For filtered splits, amount covers the matching parts and transaction_amount covers the full entry."
         ),
@@ -70,7 +71,7 @@ def create_server(path: str | Path):
     @server.tool(annotations=read_only)
     def list_accounts() -> list[AccountInfo]:
         """List active accounts, including hidden accounts, without calculating balances.
-        Use account_id or the unique account name in transactions, list_transactions and account_balances.
+        Use account_id or the unique account name in transaction and balance queries.
         The on_budget and hidden flags are null when absent from the snapshot.
         """
         return [
@@ -93,7 +94,7 @@ def create_server(path: str | Path):
     @server.tool(annotations=read_only)
     def list_payees() -> list[Payee]:
         """List active payees, including those without posted transactions.
-        Use the returned id as payee_id or the unique name as payee in transactions and list_transactions.
+        Use the returned id as payee_id or the unique name as payee in transaction queries.
         """
         return list(Budget.open(path).payees)
 
@@ -154,6 +155,33 @@ def create_server(path: str | Path):
             account=account, category=category, payee=payee, start=start, end=end,
             account_id=account_id, payee_id=payee_id,
             account_scope=account_scope, order=order, limit=limit, offset=offset,
+        )
+        return TransactionListing(result=rows, next_offset=rows.next_offset)
+
+    @server.tool(annotations=read_only)
+    def list_scheduled_transactions(
+        account: str | None = None,
+        category: str | None = None,
+        payee: str | None = None,
+        account_id: str | None = None,
+        payee_id: str | None = None,
+        start: date | None = None,
+        end: date | None = None,
+        account_scope: Literal["all", "on_budget", "off_budget"] = "all",
+        order: Literal["newest", "oldest"] = "oldest",
+        limit: Annotated[int, Field(ge=1, le=200, strict=True)] = 50,
+        offset: Annotated[int, Field(ge=0, strict=True)] = 0,
+    ) -> TransactionListing:
+        """List saved schedules once per entry, earliest date first. Frequency is the saved recurrence label.
+        Use start and end (inclusive YYYY-MM-DD) for a date range. Set start to today for upcoming entries.
+        Use the same account, payee, category and scope filters as list_transactions.
+        Rows are in result. Pass next_offset as offset with the same filters and order to continue.
+        A null next_offset means the last page. Limit results to 1-200 rows (default 50).
+        """
+        rows = Budget.open(path).list_transactions(
+            account=account, category=category, payee=payee, start=start, end=end,
+            account_id=account_id, payee_id=payee_id,
+            account_scope=account_scope, order=order, limit=limit, offset=offset, scheduled=True,
         )
         return TransactionListing(result=rows, next_offset=rows.next_offset)
 

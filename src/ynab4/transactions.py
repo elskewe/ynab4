@@ -44,9 +44,12 @@ class Transaction:
     category_id: str | None = None
     splits: tuple[Split, ...] = ()
     is_transfer: bool = False
+    frequency: str | None = None
 
     @classmethod
-    def _by_account(cls, records: list[dict], payees: dict[str, Payee]) -> dict[str, list[Self]]:
+    def _by_account(
+        cls, records: list[dict], payees: dict[str, Payee], *, scheduled: bool = False,
+    ) -> dict[str, list[Self]]:
         """Resolve payees and index entries once, retaining deleted imports with an account ID."""
         entries = defaultdict(list)
         for record in records:
@@ -57,11 +60,11 @@ class Transaction:
                 raise ValueError("A YNAB transaction has no valid account ID.")
             payee_id = record.get("payeeId")
             payee = payees.get(payee_id) if isinstance(payee_id, str) else None
-            entries[account_id].append(cls.from_record(record, payee))
+            entries[account_id].append(cls.from_record(record, payee, scheduled=scheduled))
         return entries
 
     @classmethod
-    def from_record(cls, record: dict, payee: Payee | None) -> Self:
+    def from_record(cls, record: dict, payee: Payee | None, *, scheduled: bool = False) -> Self:
         """Parse a YNAB entry and check whether its amount can be used in a balance."""
         deleted = record.get("isTombstone", False)
         if not isinstance(deleted, bool):
@@ -79,7 +82,10 @@ class Transaction:
 
         day = _date(record)
         amount = _amount(record)
-        issue = _balance_issue(record, amount, day)
+        issue = _balance_issue(record, amount, day, scheduled=scheduled)
+        frequency = record.get("frequency") if scheduled else None
+        if frequency is not None and not isinstance(frequency, str):
+            raise ValueError("Invalid YNAB schedule frequency.")
         try:
             splits = _splits(record.get("subTransactions"), amount)
         except ValueError as exc:
@@ -100,6 +106,7 @@ class Transaction:
             category_id=record.get("categoryId"),
             splits=splits,
             is_transfer=bool(record.get("targetAccountId")),
+            frequency=frequency,
         )
 
     def _parts(self) -> tuple[Split, ...]:
@@ -135,9 +142,10 @@ def _amount(record: dict) -> Decimal:
     return amount
 
 
-def _balance_issue(record: dict, amount: Decimal, day: datetime.date) -> str | None:
+def _balance_issue(record: dict, amount: Decimal, day: datetime.date, *, scheduled: bool) -> str | None:
     """Check that the parent amount represents the whole entry without double counting."""
-    if record.get("entityType") != "transaction":
+    entity_type = record.get("entityType")
+    if entity_type != "transaction" and not (scheduled and entity_type == "scheduledTransaction"):
         return f"unexpected entityType {record.get('entityType')!r}"
     matches = record.get("matchedTransactions")
     if matches is not None and matches != []:

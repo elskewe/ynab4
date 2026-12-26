@@ -83,6 +83,10 @@ Each row includes the date, account and payee names and IDs, clearing status and
 `amount` sums the matching parts, which `allocations` lists by category ID and name.
 For example, filtering a 12.35 purchase split between 7.25 for food and 5.10 for books by food returns `amount=-7.25` and `transaction_amount=-12.35`.
 
+Use `budget.list_transactions(scheduled=True, order="oldest")` to list saved schedules in date order.
+The same filters and pagination apply. Each schedule appears once on its saved date.
+The `frequency` field holds the saved recurrence label when available. It is `None` for posted transactions.
+
 `Budget.categories` maps active spending category IDs to names.
 `budget.list_categories()` returns `CategoryInfo` rows with category names, IDs and master category names, plus special transaction filters.
 Use the category label for special filters without an ID.
