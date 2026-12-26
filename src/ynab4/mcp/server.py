@@ -188,11 +188,16 @@ def create_server(path: str | Path):
     @server.tool(annotations=read_only)
     def account_balances(
         account: str | None = None, through: date | None = None, account_id: str | None = None,
+        reject_later_cleared: Annotated[bool, Field(strict=True)] = False,
     ) -> list[AccountBalance]:
         """Get cleared and working balances for one account or all active accounts.
         Use account_id or the unique account name from list_accounts.
         The optional through date (YYYY-MM-DD) is inclusive. Working balances include uncleared entries.
+        For reconciliation, set reject_later_cleared to true and supply through.
+        The call then fails if any selected account has a cleared or reconciled entry after that date.
         """
+        if reject_later_cleared and through is None:
+            raise ValueError("A through date is required when reject_later_cleared is true.")
         budget = Budget.open(path)
         accounts = budget.accounts
         if account is not None or account_id is not None:
@@ -202,7 +207,7 @@ def create_server(path: str | Path):
                 account=item.name,
                 account_id=item.id,
                 on_budget=item.on_budget,
-                cleared=item.cleared_balance(through=through),
+                cleared=item.cleared_balance(through=through, reject_later_cleared=reject_later_cleared),
                 working=item.working_balance(through=through),
             )
             for item in accounts

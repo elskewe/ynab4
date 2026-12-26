@@ -190,6 +190,14 @@ def test_stdio_queries(query_budget, use_env, executable):
                 {"account": "Checking", "account_id": "a", "on_budget": None, "cleared": "-22.35", "working": "-22.35"},
                 {"account": "Tracking", "account_id": "b", "on_budget": False, "cleared": "-100", "working": "-100"},
             ]
+            reconciled = await query("account_balances", through="2026-12-01", reject_later_cleared=True)
+            assert reconciled == await query("account_balances", through="2026-12-01")
+            cutoff = {"through": "2026-11-30", "reject_later_cleared": True}
+            error = await session.call_tool("account_balances", {**cutoff, "account_id": "a"})
+            assert error.isError and "future-dated cleared transaction" in error.content[0].text
+            assert (await session.call_tool("account_balances", cutoff)).isError
+            assert (await query("account_balances", through="2026-11-30", account_id="a"))[0]["cleared"] == "-10"
+            assert (await session.call_tool("account_balances", {"reject_later_cleared": True})).isError
             assert await query("account_balances", account="Checking") == [
                 {"account": "Checking", "account_id": "a", "on_budget": None, "cleared": "-22.35", "working": "-24.35"},
             ]
