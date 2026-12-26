@@ -39,6 +39,9 @@ jobs:
           uv sync --locked --no-install-project --extra mcp
           uv pip install --python .wheel-mcp-venv dist/*.whl
           uv run --no-sync pytest
+      - name: Test the minimum MCP version with current dependencies
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
+        run: uv run --no-project --isolated --with . --with pytest --with mcp==1.26.0 python -m pytest tests/test_mcp.py
 
   coverage:
     if: github.event_name == 'push'
