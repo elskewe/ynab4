@@ -1,8 +1,12 @@
 """Read local YNAB 4 budgets without modifying them."""
 
 from ynab4.accounts import Account
-from ynab4.budget import Budget
+from ynab4.budget import Budget, TransactionTotal
+from ynab4.categories import CategoryBudget, SpecialCategory
 from ynab4.snapshot import ensure_ynab_closed
-from ynab4.transactions import Payee, Transaction
+from ynab4.transactions import Payee, Split, Transaction
 
-__all__ = ["Account", "Budget", "Payee", "Transaction", "ensure_ynab_closed"]
+__all__ = [
+    "Account", "Budget", "CategoryBudget", "Payee", "SpecialCategory", "Split",
+    "Transaction", "TransactionTotal", "ensure_ynab_closed",
+]

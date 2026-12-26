@@ -4,7 +4,7 @@ import datetime
 from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Self
+from typing import NamedTuple, Self
 
 from ynab4._records import entity_id, name
 
@@ -22,6 +22,14 @@ class Payee:
         return cls(id=entity_id(record, "payee"), name=name(record, "name"))
 
 
+class Split(NamedTuple):
+    """One active part of a split transaction."""
+
+    category_id: str | None
+    amount: Decimal
+    is_transfer: bool = False
+
+
 @dataclass(frozen=True)
 class Transaction:
     """A posted or scheduled entry, including imports that retain only their FITID."""
@@ -33,6 +41,9 @@ class Transaction:
     is_deleted: bool
     is_cleared: bool | None
     balance_issue: str | None = None
+    category_id: str | None = None
+    splits: tuple[Split, ...] = ()
+    is_transfer: bool = False
 
     @classmethod
     def _by_account(cls, records: list[dict], payees: dict[str, Payee]) -> dict[str, list[Self]]:
@@ -68,6 +79,12 @@ class Transaction:
 
         day = _date(record)
         amount = _amount(record)
+        issue = _balance_issue(record, amount, day)
+        try:
+            splits = _splits(record.get("subTransactions"), amount)
+        except ValueError as exc:
+            splits = ()
+            issue = issue or str(exc)
 
         status = record.get("cleared")
         if status not in (None, "Cleared", "Reconciled", "Uncleared"):
@@ -79,8 +96,26 @@ class Transaction:
             fitid=fitid,
             is_deleted=deleted,
             is_cleared=None if status is None else status != "Uncleared",
-            balance_issue=_balance_issue(record, amount, day),
+            balance_issue=issue,
+            category_id=record.get("categoryId"),
+            splits=splits,
+            is_transfer=bool(record.get("targetAccountId")),
         )
+
+    def _parts(self) -> tuple[Split, ...]:
+        """Use the parent as the sole part of a transaction without splits."""
+        if self.amount is None:
+            raise ValueError("Incomplete YNAB transaction.")
+        if self.balance_issue:
+            raise ValueError(f"Unsupported YNAB transaction structure: {self.balance_issue}.")
+        return self.splits or (Split(self.category_id, self.amount, self.is_transfer),)
+
+    def allocations(self) -> dict[str | None, Decimal]:
+        """Return signed amounts by category, combining repeated parts of a split."""
+        amounts = defaultdict(Decimal)
+        for split in self._parts():
+            amounts[split.category_id] += split.amount
+        return dict(amounts)
 
 
 def _date(record: dict) -> datetime.date:
@@ -108,27 +143,33 @@ def _balance_issue(record: dict, amount: Decimal, day: datetime.date) -> str | N
     if matches is not None and matches != []:
         if not _valid_match(record, matches, amount, day):
             return "invalid matchedTransactions"
-    return _split_issue(record.get("subTransactions"), amount)
+    return None
 
 
-def _split_issue(parts: object, amount: Decimal) -> str | None:
+def _splits(parts: object, amount: Decimal) -> tuple[Split, ...]:
+    """Parse active split parts and verify their sum against the parent amount."""
     if parts is None or parts == []:
-        return None
+        return ()
     if not isinstance(parts, list):
-        return "invalid subTransactions"
-    total = Decimal(0)
+        raise ValueError("invalid subTransactions")
+    splits = []
     for part in parts:
         if not isinstance(part, dict) or not isinstance(part.get("isTombstone", False), bool):
-            return "invalid split entry"
+            raise ValueError("invalid split entry")
         if part.get("isTombstone") is True:
             continue
         try:
-            total += _amount(part)
-        except ValueError:
-            return "invalid split amount"
-    if total != amount:
-        return "split amounts do not sum to the parent amount"
-    return None
+            value = _amount(part)
+        except ValueError as exc:
+            raise ValueError("invalid split amount") from exc
+        splits.append(Split(
+            category_id=part.get("categoryId"),
+            amount=value,
+            is_transfer=bool(part.get("targetAccountId")),
+        ))
+    if sum(split.amount for split in splits) != amount:
+        raise ValueError("split amounts do not sum to the parent amount")
+    return tuple(splits)
 
 
 def _valid_match(parent: dict, matches: object, amount: Decimal, day: datetime.date) -> bool:

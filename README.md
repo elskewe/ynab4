@@ -31,7 +31,7 @@ Missing or ambiguous names raise `ValueError`.
 
 ## Public API
 
-Import `Budget`, `Account`, `Payee`, `Transaction` and `ensure_ynab_closed` from `ynab4`.
+Import `Budget`, `Account`, `Payee`, `Transaction`, `Split`, `TransactionTotal`, `CategoryBudget`, `SpecialCategory` and `ensure_ynab_closed` from `ynab4`.
 The supported API covers these exports and the methods and attributes documented here.
 Use `Budget.open()` to read a budget. The low-level `ynab4.snapshot.read_snapshot()` function and record factories are internal.
 
@@ -54,6 +54,35 @@ A transaction's `payee` is an active `Payee` or `None` if the reference is missi
 For posted entries, `is_cleared` is true for cleared and reconciled transactions.
 Use `include_deleted=True` to inspect deleted entries.
 For records containing only an import ID, `fitid` is available and `date` and `amount` are `None`.
+
+## Transaction totals and monthly budgets
+
+```python
+totals = budget.transaction_totals(
+    account="Checking", start=date(2026, 12, 1), end=date(2026, 12, 31), group_by="category"
+)
+for total in totals:
+    print(total.group, total.count, total.amount)
+
+for row in budget.monthly_budget(date(2026, 12, 1)):
+    print(row.category, row.budgeted, row.activity, row.available)
+```
+
+`transaction_totals()` returns a list of `TransactionTotal` rows for posted entries.
+All filters are optional. Use exact names for `account`, `category` and `payee`, or pass a category ID.
+Use `SpecialCategory` for income, transfers and entries without a spending category.
+For example, `budget.transaction_totals(category=SpecialCategory.OFF_BUDGET)` selects uncategorized entries from off-budget accounts without a transfer target.
+Transfers with a spending category use that category.
+Both date boundaries are inclusive. Group by `account`, `category` or `payee`, or omit `group_by` for one total.
+For splits, each group counts the parent once and sums only the matching parts.
+`Transaction.category_id` stores the parent category ID. Each active `Split` in `Transaction.splits` has a `category_id` and an `amount`.
+The `is_transfer` flag on a transaction or split identifies entries with a target account.
+`Transaction.allocations()` combines amounts by category ID.
+
+`Budget.categories` maps active spending category IDs to names.
+`monthly_budget()` returns one `CategoryBudget` per category for the calendar month containing the given date.
+Activity sums signed posted amounts from on-budget accounts. Available adds activity and budgeted amounts to the previous balance.
+Positive balances carry forward. Negative balances carry forward when YNAB marks overspending as `Confined`.
 
 ## Account balances
 
