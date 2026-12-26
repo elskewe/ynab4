@@ -69,6 +69,7 @@ def test_stdio_queries(query_budget, use_env, executable):
     snapshot = query_budget / "data/device/Budget.yfull"
     data = json.loads(snapshot.read_text())
     data["transactions"][0]["categoryId"] = "old"
+    data["transactions"][1]["subTransactions"][2]["targetAccountId"] = "b"
     data["payees"][1]["name"] = "null"
     snapshot.write_text(json.dumps(data))
     before = {p: p.read_bytes() for p in query_budget.rglob("*") if p.is_file()}
@@ -120,6 +121,8 @@ def test_stdio_queries(query_budget, use_env, executable):
             assert (await session.call_tool("transactions", {"category": "null"})).isError
             scheduled = await query("list_scheduled_transactions")
             assert [row["date"] for row in scheduled] == ["2027-01-01", "2027-01-15"]
+            assert scheduled[0]["target_account_id"] == "a"
+            assert scheduled[0]["allocations"][0]["target_account_id"] == "a"
             assert scheduled[1]["frequency"] == "Monthly"
             assert await query("list_scheduled_transactions", payee="null") == scheduled[1:]
             assert await query("list_scheduled_transactions", offset=1) == scheduled[1:]
@@ -164,11 +167,16 @@ def test_stdio_queries(query_budget, use_env, executable):
             ) == [
                 {
                     "date": "2026-12-01", "account": "Checking", "payee": "Shop", "is_cleared": True,
-                    "account_id": "a", "payee_id": "p", "frequency": None,
+                    "account_id": "a", "payee_id": "p", "frequency": None, "target_account_id": None,
                     "amount": "-7.25", "transaction_amount": "-12.35",
-                    "allocations": [{"category": "Food", "category_id": "food", "amount": "-7.25"}],
+                    "allocations": [
+                        {"category": "Food", "category_id": "food", "amount": "-7.25", "target_account_id": None},
+                    ],
                 },
             ]
+            split = (await query("list_transactions", payee_id="p", category="books"))[0]
+            assert split["target_account_id"] is None
+            assert split["allocations"][0]["target_account_id"] == "b"
             assert (await query("transactions", account_id="b"))[0]["amount"] == "-100"
             assert (await query("transactions", payee_id="p"))[0]["count"] == 1
             accounts = await query("transactions", group_by="account")

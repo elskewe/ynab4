@@ -111,6 +111,7 @@ def test_scheduled_transactions(query_budget):
     saved = Budget.open(query_budget)
     rows = saved.list_transactions(scheduled=True, order="oldest", limit=1)
     assert rows[0].account_id == "b" and rows[0].allocations[0].category == "Transfer"
+    assert rows[0].target_account_id == rows[0].allocations[0].target_account_id == "a"
     assert rows.next_offset == 1
     last = saved.list_transactions(scheduled=True, order="oldest", offset=rows.next_offset)
     assert last.next_offset is None
@@ -246,23 +247,35 @@ def test_split_transfer_is_separate_from_uncategorized_spending(query_budget):
     entry = data["transactions"][0]
     data["accounts"].append({"entityId": "c", "accountName": "Savings", "onBudget": True})
     data["transactions"] = [
-        {**entry, "date": "2026-12-01", "categoryId": "Category/__Split__", "amount": -25,
+        {**entry, "date": "2026-12-01", "categoryId": "Category/__Split__", "amount": -30,
          "subTransactions": [
              {"amount": -10, "categoryId": "food"},
              {"amount": -15, "targetAccountId": "c", "transferTransactionId": "destination"},
+             {"amount": -5, "targetAccountId": "b", "transferTransactionId": "tracking"},
          ]},
         {**entry, "date": "2026-12-01", "accountId": "c", "categoryId": None,
          "amount": 15, "targetAccountId": "a", "transferTransactionId": "part"},
+        {**entry, "date": "2026-12-01", "accountId": "b", "categoryId": None,
+         "amount": 5, "targetAccountId": "a", "transferTransactionId": "tracking-part"},
         {**entry, "date": "2026-12-01", "categoryId": None, "amount": -2},
     ]
     snapshot.write_text(json.dumps(data))
     saved = Budget.open(query_budget)
     assert saved.transaction_totals(group_by="category") == [
         TransactionTotal("Food", 1, -10, "food", "Everyday"),
-        TransactionTotal("Transfer", 2, 0),
+        TransactionTotal("Transfer", 3, 0),
         TransactionTotal("Uncategorized", 1, -2),
     ]
-    assert saved.transaction_totals(account="Checking", category="Transfer") == [TransactionTotal(None, 1, -15)]
+    assert saved.transaction_totals(account="Checking", category="Transfer") == [TransactionTotal(None, 1, -20)]
+    source = next(saved.account("Checking").transactions())
+    assert [part.target_account_id for part in source.splits] == [None, "c", "b"]
+    assert source.splits[1].is_transfer
+    destination = next(saved.account("Savings").transactions())
+    assert destination.is_transfer and destination.target_account_id == "a"
+    rows = saved.list_transactions(account="Checking", category="Transfer")
+    assert len(rows) == 1 and rows[0].amount == -20 and rows[0].transaction_amount == -30
+    assert [(part.target_account_id, part.amount) for part in rows[0].allocations] == [("c", -15), ("b", -5)]
+    assert saved.list_transactions(account="Savings")[0].target_account_id == "a"
     assert saved.transaction_totals(category="Uncategorized") == [TransactionTotal(None, 1, -2)]
     assert saved.transaction_totals(category="food") == [TransactionTotal(None, 1, -10, "food", "Everyday")]
     assert saved.monthly_budget(date(2026, 12, 1))[0] == CategoryBudget("Food", 20, -10, 40, "food", "Everyday")

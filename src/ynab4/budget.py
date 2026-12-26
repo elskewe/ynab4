@@ -37,6 +37,7 @@ class CategoryAllocation:
     category: str
     category_id: str | None
     amount: Decimal
+    target_account_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,7 @@ class TransactionRow:
     account_id: str | None = None
     payee_id: str | None = None
     frequency: str | None = None
+    target_account_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -66,10 +68,23 @@ class TransactionPage(list[TransactionRow]):
 
 
 @dataclass(frozen=True)
+class _AllocationKey:
+    category: str
+    target_account_id: str | None
+
+
+@dataclass(frozen=True)
 class _TransactionMatch:
     account: Account
     transaction: Transaction
-    allocations: dict[str, Decimal]
+    allocations: dict[_AllocationKey, Decimal]
+
+    def category_amounts(self) -> dict[str, Decimal]:
+        """Count each category once per entry, even with multiple transfer targets."""
+        amounts = defaultdict(Decimal)
+        for key, amount in self.allocations.items():
+            amounts[key.category] += amount
+        return amounts
 
     @property
     def amount(self) -> Decimal:
@@ -160,7 +175,7 @@ class Budget:
             elif group_by == "payee":
                 entity = match.transaction.payee
             group_id = entity.id if entity else None
-            amounts = match.allocations if group_by == "category" else {group_id: match.amount}
+            amounts = match.category_amounts() if group_by == "category" else {group_id: match.amount}
             for key, amount in amounts.items():
                 if key not in totals:
                     if group_by == "category" and key is not None:
@@ -213,10 +228,12 @@ class Budget:
                 transaction_amount=entry.amount,
                 is_cleared=entry.is_cleared,
                 frequency=entry.frequency,
+                target_account_id=entry.target_account_id,
                 allocations=[
                     CategoryAllocation(
-                        category=names.get(key, key),
-                        category_id=None if isinstance(key, SpecialCategory) else key,
+                        category=names.get(key.category, key.category),
+                        category_id=None if isinstance(key.category, SpecialCategory) else key.category,
+                        target_account_id=key.target_account_id,
                         amount=amount,
                     )
                     for key, amount in match.allocations.items()
@@ -281,8 +298,9 @@ class Budget:
                     continue
                 allocations = defaultdict(Decimal)
                 for part in entry._parts():
-                    key = _category_key(part, current)
-                    if category is None or category == key:
+                    part_category = _category_key(part, current)
+                    if category is None or category == part_category:
+                        key = _AllocationKey(category=part_category, target_account_id=part.target_account_id)
                         allocations[key] += part.amount
                 if allocations:
                     yield _TransactionMatch(account=current, transaction=entry, allocations=allocations)

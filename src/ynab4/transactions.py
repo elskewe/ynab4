@@ -28,6 +28,7 @@ class Split(NamedTuple):
     category_id: str | None
     amount: Decimal
     is_transfer: bool = False
+    target_account_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -45,6 +46,7 @@ class Transaction:
     splits: tuple[Split, ...] = ()
     is_transfer: bool = False
     frequency: str | None = None
+    target_account_id: str | None = None
 
     @classmethod
     def _by_account(
@@ -92,6 +94,7 @@ class Transaction:
             splits = ()
             issue = issue or str(exc)
 
+        target = _target_account_id(record)
         status = record.get("cleared")
         if status not in (None, "Cleared", "Reconciled", "Uncleared"):
             raise ValueError("Unknown YNAB transaction clearing status.")
@@ -105,7 +108,8 @@ class Transaction:
             balance_issue=issue,
             category_id=record.get("categoryId"),
             splits=splits,
-            is_transfer=bool(record.get("targetAccountId")),
+            is_transfer=target is not None,
+            target_account_id=target,
             frequency=frequency,
         )
 
@@ -115,7 +119,7 @@ class Transaction:
             raise ValueError("Incomplete YNAB transaction.")
         if self.balance_issue:
             raise ValueError(f"Unsupported YNAB transaction structure: {self.balance_issue}.")
-        return self.splits or (Split(self.category_id, self.amount, self.is_transfer),)
+        return self.splits or (Split(self.category_id, self.amount, self.is_transfer, self.target_account_id),)
 
     def allocations(self) -> dict[str | None, Decimal]:
         """Return signed amounts by category, combining repeated parts of a split."""
@@ -123,6 +127,13 @@ class Transaction:
         for split in self._parts():
             amounts[split.category_id] += split.amount
         return dict(amounts)
+
+
+def _target_account_id(record: dict) -> str | None:
+    target = record.get("targetAccountId")
+    if target is not None and not isinstance(target, str):
+        raise ValueError("Invalid YNAB transfer target account ID.")
+    return target or None
 
 
 def _date(record: dict) -> datetime.date:
@@ -170,10 +181,12 @@ def _splits(parts: object, amount: Decimal) -> tuple[Split, ...]:
             value = _amount(part)
         except ValueError as exc:
             raise ValueError("invalid split amount") from exc
+        target = _target_account_id(part)
         splits.append(Split(
             category_id=part.get("categoryId"),
             amount=value,
-            is_transfer=bool(part.get("targetAccountId")),
+            is_transfer=target is not None,
+            target_account_id=target,
         ))
     if sum(split.amount for split in splits) != amount:
         raise ValueError("split amounts do not sum to the parent amount")

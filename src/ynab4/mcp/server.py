@@ -165,6 +165,7 @@ def create_server(path: str | Path):
         A null next_offset means the last page. Each call reads a fresh snapshot.
         Each row represents one purchase or other entry. With a category filter, amount and allocations
         cover only matching split parts. transaction_amount is the full signed amount.
+        For transfers, target_account_id identifies the other account. Check each allocation for split targets.
         """
         rows = Budget.open(path).list_transactions(
             account=account, category=category, payee=payee, start=start, end=end,
@@ -190,6 +191,7 @@ def create_server(path: str | Path):
         """List saved schedules once per entry, earliest date first. Frequency is the saved recurrence label.
         Use start and end (inclusive YYYY-MM-DD) for a date range. Set start to today for upcoming entries.
         Use the same account, payee, category and scope filters as list_transactions.
+        For transfers, target_account_id identifies the other account. Check each allocation for split targets.
         Rows are in result. Pass next_offset as offset with the same filters and order to continue.
         A null next_offset means the last page. Limit results to 1-200 rows (default 50).
         """

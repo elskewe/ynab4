@@ -75,6 +75,7 @@ Entries without a resolved payee share a group with both fields set to `None`.
 For splits, each group counts the parent once and sums only the matching parts.
 `Transaction.category_id` stores the parent category ID. Each active `Split` in `Transaction.splits` has a `category_id` and an `amount`.
 The `is_transfer` flag on a transaction or split identifies entries with a target account.
+The `target_account_id` field identifies the other account on that entry. On an incoming transfer it identifies the source.
 `Transaction.allocations()` combines amounts by category ID.
 
 `budget.list_transactions()` uses the same filters as `transaction_totals()` and returns one `TransactionRow` per matching posted entry.
@@ -84,7 +85,9 @@ The returned `TransactionPage` is a list of rows with a `next_offset` attribute.
 Pass `page.next_offset` as `offset` with the same filters and order until `next_offset` is `None`. Entries on the same day retain their snapshot order.
 Each row includes the date, account and payee names and IDs, clearing status and signed amounts.
 `transaction_amount` covers the entire entry.
-`amount` sums the matching parts, which `allocations` lists by category ID and name.
+`amount` sums the matching parts, which `allocations` lists by category and target account.
+Each allocation includes `target_account_id` when a transfer target exists.
+A split can have multiple targets even when the parent has none.
 For example, filtering a 12.35 purchase split between 7.25 for food and 5.10 for books by food returns `amount=-7.25` and `transaction_amount=-12.35`.
 
 Use `budget.list_transactions(scheduled=True, order="oldest")` to list saved schedules in date order.
