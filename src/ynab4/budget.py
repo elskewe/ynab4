@@ -184,7 +184,7 @@ class Budget:
                         total = self._category_total(entity.name if entity else None, category)
                         if group_by == "account":
                             total.account_id = group_id
-                        elif group_by == "payee":
+                        else:
                             total.payee_id = group_id
                         totals[key] = total
                 total = totals[key]

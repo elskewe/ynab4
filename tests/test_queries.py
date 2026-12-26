@@ -50,6 +50,9 @@ def test_transaction_totals(query_budget):
         TransactionTotal("Shop", 1, Decimal("-12.35"), payee_id="p"),
     ]
     assert saved.transaction_totals(start=date(2027, 1, 1)) == [TransactionTotal(None)]
+    assert saved.transaction_totals(category="books") == [
+        TransactionTotal(None, 1, Decimal("-5.10"), "books", "Everyday"),
+    ]
     with pytest.raises(ValueError, match="Start date"):
         saved.transaction_totals(start=date(2026, 12, 2), end=day)
     with pytest.raises(ValueError, match="Unknown transaction grouping"):

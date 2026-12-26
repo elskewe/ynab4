@@ -87,6 +87,7 @@ def test_stdio_queries(query_budget, use_env, executable):
             }
             assert all(tool.annotations.readOnlyHint for tool in tools)
             assert all(tool.inputSchema["additionalProperties"] is False for tool in tools)
+            assert (await session.call_tool("unknown_tool", {})).isError
             for tool in tools:
                 error = await session.call_tool(tool.name, {"unexpected": True})
                 assert error.isError and "unexpected" in error.content[0].text
