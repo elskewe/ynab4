@@ -21,14 +21,23 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python }}
-      - run: uv run --locked pytest
+      - name: Test the source package without MCP
+        run: uv run --locked pytest
       - run: uv build
-      - name: Test the installed wheel in a fresh environment
+      - name: Test the installed wheel without MCP
         shell: bash
         run: |
           export UV_PROJECT_ENVIRONMENT=.wheel-venv
           uv sync --locked --no-install-project
           uv pip install --python .wheel-venv dist/*.whl
+          uv run --no-sync python -c "import importlib.util, ynab4; assert importlib.util.find_spec('mcp') is None"
+          uv run --no-sync pytest
+      - name: Test the installed wheel with MCP
+        shell: bash
+        run: |
+          export UV_PROJECT_ENVIRONMENT=.wheel-mcp-venv
+          uv sync --locked --no-install-project --extra mcp
+          uv pip install --python .wheel-mcp-venv dist/*.whl
           uv run --no-sync pytest
 
   coverage:

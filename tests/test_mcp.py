@@ -1,0 +1,77 @@
+"""Exercise the installed stdio server with a synthetic YNAB snapshot."""
+
+import asyncio
+import os
+import subprocess
+import sysconfig
+from pathlib import Path
+
+import pytest
+
+
+@pytest.fixture
+def executable():
+    name = "ynab4-mcp.exe" if os.name == "nt" else "ynab4-mcp"
+    return Path(sysconfig.get_path("scripts")) / name
+
+
+def test_missing_budget_path(executable, monkeypatch):
+    monkeypatch.delenv("YNAB4_BUDGET", raising=False)
+    result = subprocess.run([executable], capture_output=True, text=True, timeout=10)
+    assert result.returncode == 2
+    assert "YNAB4_BUDGET" in result.stderr
+    assert not result.stdout
+
+
+@pytest.mark.parametrize("use_env", [False, True])
+def test_stdio_queries(query_budget, use_env, executable):
+    pytest.importorskip("mcp")
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    params = StdioServerParameters(
+        command=str(executable),
+        args=[] if use_env else [str(query_budget)],
+        env={"YNAB4_BUDGET": str(query_budget) if use_env else "unused"},
+    )
+    before = {p: p.read_bytes() for p in query_budget.rglob("*") if p.is_file()}
+
+    async def check():
+        async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+            await session.initialize()
+            tools = (await session.list_tools()).tools
+            assert {tool.name for tool in tools} == {"transactions", "account_balances", "monthly_budget"}
+            assert all(tool.annotations.readOnlyHint for tool in tools)
+
+            async def query(name, **args):
+                result = await session.call_tool(name, args)
+                assert not result.isError, result.content
+                return result.structuredContent["result"]
+
+            assert await query(
+                "transactions", account="Checking", category="Food", payee="Shop",
+                start="2026-12-01", end="2026-12-01",
+            ) == [
+                {"group": None, "count": 1, "amount": "-7.25"},
+            ]
+            assert await query("transactions", group_by="category", account="Checking") == [
+                {"group": "Food", "count": 3, "amount": "-19.25"},
+                {"group": "Books", "count": 1, "amount": "-5.1"},
+            ]
+            assert await query("account_balances", through="2026-12-01") == [
+                {"account": "Checking", "cleared": "-22.35", "working": "-22.35"},
+                {"account": "Tracking", "cleared": "-100", "working": "-100"},
+            ]
+            assert await query("account_balances", account="Checking") == [
+                {"account": "Checking", "cleared": "-22.35", "working": "-24.35"},
+            ]
+            assert await query("monthly_budget", month="2026-12") == [
+                {"category": "Food", "budgeted": "20", "activity": "-9.25", "available": "30.75"},
+                {"category": "Books", "budgeted": "10", "activity": "-5.1", "available": "-0.1"},
+            ]
+            assert (await query("monthly_budget", month="2027-01"))[1]["available"] == "0"
+            assert (await session.call_tool("monthly_budget", {"month": "2026-13"})).isError
+            assert (await session.call_tool("transactions", {"start": "2026-12-02", "end": "2026-12-01"})).isError
+
+    asyncio.run(asyncio.wait_for(check(), timeout=20))
+    assert {p: p.read_bytes() for p in query_budget.rglob("*") if p.is_file()} == before

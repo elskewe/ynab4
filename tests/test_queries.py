@@ -9,48 +9,6 @@ import pytest
 from ynab4 import Budget, CategoryBudget, SpecialCategory, TransactionTotal
 
 
-@pytest.fixture
-def query_budget(budget):
-    snapshot = budget / "data/device/Budget.yfull"
-    data = json.loads(snapshot.read_text())
-    data["masterCategories"] = [{
-        "type": "OUTFLOW",
-        "subCategories": [
-            {"entityId": "food", "name": "Food"},
-            {"entityId": "books", "name": "Books"},
-            {"entityId": "old", "isTombstone": True},
-        ],
-    }]
-    data["monthlyBudgets"] = [
-        {"month": "2026-11-01", "monthlySubCategoryBudgets": [
-            {"categoryId": "food", "budgeted": 30},
-            {"categoryId": "books", "budgeted": -5, "overspendingHandling": "Confined"},
-        ]},
-        {"month": "2026-12-01", "monthlySubCategoryBudgets": [
-            {"categoryId": "food", "budgeted": 20},
-            {"categoryId": "books", "budgeted": 10},
-            {"categoryId": "books", "budgeted": 90, "isTombstone": True},
-        ]},
-    ]
-    data["accounts"].append({"entityId": "b", "accountName": "Tracking", "onBudget": False})
-    entry = data["transactions"][0]
-    data["transactions"] = [
-        {**entry, "date": "2026-11-30", "categoryId": "food", "amount": -10},
-        {**entry, "payeeId": "p", "amount": -12.35, "subTransactions": [
-            {"categoryId": "food", "amount": -3.25},
-            {"categoryId": "food", "amount": -4},
-            {"categoryId": "books", "amount": -5.10},
-            {"categoryId": "books", "amount": -9, "isTombstone": True},
-        ]},
-        {**entry, "date": "2026-12-02", "cleared": "Uncleared", "categoryId": "food", "amount": -2},
-        {**entry, "accountId": "b", "categoryId": "food", "amount": -100},
-        {**entry, "isTombstone": True},
-    ]
-    data["scheduledTransactions"] = [entry]
-    snapshot.write_text(json.dumps(data))
-    return budget
-
-
 def test_transaction_totals(query_budget):
     saved = Budget.open(query_budget)
     day = date(2026, 12, 1)

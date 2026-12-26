@@ -113,7 +113,30 @@ You can also call `ensure_ynab_closed()` directly. It uses `tasklist` and raises
 On other platforms, close the application yourself.
 File access errors and process check failures propagate to the caller.
 
+## MCP server
+
+Install the optional MCP extra and run the server over stdio.
+
+```sh
+uv pip install "ynab4[mcp]"
+ynab4-mcp "My Budget.ynab4"
+```
+
+In your MCP client, set the command to `ynab4-mcp` and pass the absolute path to the directory containing `Budget.ymeta` as its sole argument.
+You can also set `YNAB4_BUDGET` in the server environment. The argument takes precedence.
+Each call reads the latest consistent saved snapshot. The server only reads budget files.
+
+| Tool | Inputs | Result |
+| --- | --- | --- |
+| `transactions` | Optional `account`, `category`, `payee`, `start`, `end`, `group_by` | Posted transaction counts and signed totals, optionally grouped by account, category or payee |
+| `account_balances` | Optional `account` and `through` | Cleared and working balances for one or all active accounts |
+| `monthly_budget` | Required `month` in `YYYY-MM` format | Budgeted, activity and available amounts per spending category |
+
+Use inclusive `YYYY-MM-DD` dates and exact names. Category filters also accept IDs.
+The structured response contains a `result` array with monetary amounts encoded as decimal strings.
+
 ## Development
 
 Install from this directory with `uv pip install .`.
 Run `uv run --locked pytest` against synthetic budgets and `uv build` to create the wheel and source distribution.
+Run `uv run --locked --extra mcp pytest` to include the stdio integration tests.

@@ -1,0 +1,70 @@
+"""Read-only MCP access to one local YNAB 4 budget."""
+
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from typing import Annotated, Literal
+
+from ynab4 import Budget, CategoryBudget, TransactionTotal
+
+
+@dataclass(frozen=True)
+class AccountBalance:
+    account: str
+    cleared: Decimal
+    working: Decimal
+
+
+def create_server(path: str | Path):
+    # Defer optional imports so ynab4.mcp and ynab4-mcp --help work without the SDK.
+    from mcp.server.fastmcp import FastMCP
+    from mcp.types import ToolAnnotations
+    from pydantic import Field
+
+    server = FastMCP("ynab4")
+    read_only = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
+
+    @server.tool(annotations=read_only)
+    def transactions(
+        account: str | None = None,
+        category: str | None = None,
+        payee: str | None = None,
+        start: date | None = None,
+        end: date | None = None,
+        group_by: Literal["account", "category", "payee"] | None = None,
+    ) -> list[TransactionTotal]:
+        """Count posted transactions and sum signed amounts. Use exact names and inclusive YYYY-MM-DD dates.
+        Group by account, category or payee, or omit grouping for one total.
+        Category filters accept names or IDs and count only matching parts of splits.
+        """
+        return Budget.open(path).transaction_totals(
+            account=account, category=category, payee=payee, start=start, end=end, group_by=group_by
+        )
+
+    @server.tool(annotations=read_only)
+    def account_balances(
+        account: str | None = None, through: date | None = None,
+    ) -> list[AccountBalance]:
+        """Get cleared and working balances for one exact account name or all active accounts.
+        The optional through date (YYYY-MM-DD) is inclusive. Working balances include uncleared entries.
+        """
+        budget = Budget.open(path)
+        accounts = budget.accounts if account is None else (budget.account(account),)
+        return [
+            AccountBalance(
+                account=item.name,
+                cleared=item.cleared_balance(through=through),
+                working=item.working_balance(through=through),
+            )
+            for item in accounts
+        ]
+
+    @server.tool(annotations=read_only)
+    def monthly_budget(month: Annotated[str, Field(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")]) -> list[CategoryBudget]:
+        """Get budgeted, signed activity and available amounts per category for a YYYY-MM month.
+        Available includes carryover from earlier months.
+        """
+        return Budget.open(path).monthly_budget(date.fromisoformat(f"{month}-01"))
+
+    return server
