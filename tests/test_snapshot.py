@@ -17,6 +17,57 @@ def test_read_saved_budget(budget):
     assert account.cleared_balance() == Decimal("-1.23")
 
 
+@pytest.mark.parametrize(("key", "lookup", "name"), [
+    ("accounts", "account", "Checking"),
+    ("payees", "payee", "Shop"),
+])
+def test_lookups_require_unique_active_names(budget, key, lookup, name):
+    full = budget / "data" / "device" / "Budget.yfull"
+    snapshot = json.loads(full.read_text())
+    duplicate = {**snapshot[key][0], "entityId": "duplicate"}
+    snapshot[key].append({**duplicate, "isTombstone": True})
+    full.write_text(json.dumps(snapshot))
+    find = getattr(Budget.open(budget), lookup)
+    assert find(name).name == name
+    with pytest.raises(ValueError, match="exactly one"):
+        find("Missing")
+    snapshot[key].append(duplicate)
+    full.write_text(json.dumps(snapshot))
+    with pytest.raises(ValueError, match="exactly one"):
+        getattr(Budget.open(budget), lookup)(name)
+
+
+@pytest.mark.parametrize(("file", "changes", "reason"), [
+    ("Budget.ymeta", {"relativeDataFolderName": ".."}, "invalid YNAB data folder"),
+    ("data/devices/A.ydevice", {"deviceGUID": ".."}, "invalid YNAB device ID"),
+    ("data/devices/A.ydevice", {"hasFullKnowledge": False}, "no device has a full"),
+    ("data/devices/A.ydevice", {"knowledge": "A-3,A-4"}, "duplicate device"),
+    ("data/devices/A.ydevice", {"knowledge": "invalid"}, "unrecognized YNAB synchronization"),
+    ("data/device/Budget.yfull", {"fileMetaData": None}, "missing YNAB snapshot metadata"),
+    ("data/device/Budget.yfull", {"fileMetaData": {"currentKnowledge": "A-2"}}, "does not match"),
+    ("data/device/Budget.yfull", {"accounts": [None]}, "list of accounts"),
+    ("data/device/Budget.yfull", {"payees": [{"entityId": "p", "name": None}]}, "Invalid YNAB name"),
+])
+def test_open_rejects_invalid_snapshot_data(budget, file, changes, reason):
+    path = budget / file
+    data = json.loads(path.read_text())
+    path.write_text(json.dumps({**data, **changes}))
+    with pytest.raises(ValueError, match=reason):
+        Budget.open(budget)
+
+
+def test_open_requires_metadata_object(budget):
+    (budget / "Budget.ymeta").write_text("[]")
+    with pytest.raises(ValueError, match="expected a JSON object"):
+        Budget.open(budget)
+
+
+def test_open_requires_device_files(budget):
+    (budget / "data" / "devices" / "A.ydevice").unlink()
+    with pytest.raises(ValueError, match="no YNAB devices found"):
+        Budget.open(budget)
+
+
 def test_rejects_newer_device_or_diff_knowledge(budget):
     device_file = budget / "data" / "devices" / "A.ydevice"
     device = json.loads(device_file.read_text())

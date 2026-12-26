@@ -37,6 +37,9 @@ def test_cleared_balance_counts_verified_split_once(budget):
 
 @pytest.mark.parametrize(("fields", "reason"), [
     ({"subTransactions": [{"amount": 5}]}, "split amounts do not sum"),
+    ({"subTransactions": {}}, "invalid subTransactions"),
+    ({"subTransactions": [None]}, "invalid split entry"),
+    ({"subTransactions": [{"amount": "10"}]}, "invalid split amount"),
     ({"matchedTransactions": [{}]}, "matchedTransactions present"),
     ({"entityType": "unknown"}, "unexpected entityType"),
 ])
@@ -73,6 +76,43 @@ def test_reconciliation_rejects_later_cleared_entries_but_ignores_uncleared(budg
         account.cleared_balance(through=cutoff, reject_later_cleared=True)
     account = _open_budget(budget, [{**entry, "cleared": "Uncleared"}]).account("Checking")
     assert account.cleared_balance(through=cutoff, reject_later_cleared=True) == 0
+
+
+def test_reconciliation_requires_cutoff(budget):
+    account = Budget.open(budget).account("Checking")
+    with pytest.raises(ValueError, match="cutoff date"):
+        account.cleared_balance(reject_later_cleared=True)
+
+
+@pytest.mark.parametrize(("entry", "reason"), [
+    ({"FITID": "import-1"}, "Incomplete transaction"),
+    ({"date": "2026-12-01", "amount": 10}, "Missing clearing status"),
+    ({"date": "2026-12-01", "amount": 1.001, "cleared": "Cleared"}, "fractions of a cent"),
+])
+def test_balances_reject_unusable_posted_entries(budget, entry, reason):
+    record = {"accountId": "a", "entityType": "transaction", **entry}
+    account = _open_budget(budget, [record]).account("Checking")
+    with pytest.raises(ValueError, match=reason):
+        account.cleared_balance()
+    with pytest.raises(ValueError, match=reason):
+        account.working_balance()
+
+
+@pytest.mark.parametrize(("fields", "reason"), [
+    ({"accountId": None}, "valid account ID"),
+    ({"isTombstone": 1}, "deletion status"),
+    ({"date": "2026-02-30"}, "transaction date"),
+    ({"cleared": "Unknown"}, "clearing status"),
+])
+def test_open_rejects_invalid_transaction_fields(budget, fields, reason):
+    entry = {"accountId": "a", "date": "2026-12-01", "amount": 10, **fields}
+    with pytest.raises(ValueError, match=reason):
+        _open_budget(budget, [entry])
+
+
+def test_deleted_entry_without_account_is_skipped(budget):
+    account = _open_budget(budget, [{"isTombstone": True}]).account("Checking")
+    assert list(account.transactions(include_deleted=True)) == []
 
 
 def test_transaction_filters_apply_to_account_payee_date_and_deletion(budget):

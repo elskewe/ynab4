@@ -41,3 +41,11 @@ def test_default_read_skips_process_check(budget, monkeypatch):
     monkeypatch.setattr(snapshot, "ensure_ynab_closed", check)
     Budget.open(budget)
     check.assert_not_called()
+
+
+def test_non_windows_read_skips_tasklist(budget, monkeypatch):
+    monkeypatch.setattr(snapshot.sys, "platform", "linux")
+    tasklist = Mock()
+    monkeypatch.setattr(snapshot.subprocess, "run", tasklist)
+    Budget.open(budget, require_closed=True)
+    tasklist.assert_not_called()
