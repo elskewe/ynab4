@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+.venv/
+dist/
+build/
+*.ynab4/
+*.y4backup
+*.yfull
+*.ydiff
+*.ydevice
+*.ymeta

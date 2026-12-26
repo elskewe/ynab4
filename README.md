@@ -1,0 +1,79 @@
+# ynab4
+
+Read saved budgets from the YNAB 4 desktop application using Python 3.11 or later.
+The reader uses only the standard library and opens budget files read-only.
+
+## Getting started
+
+Install from this directory with `uv pip install .`.
+
+```python
+from datetime import date
+
+from ynab4 import Budget
+
+budget = Budget.open("My Budget.ynab4")
+print(budget)
+checking = budget.account("Checking")
+print(checking.cleared_balance(through=date(2026, 12, 31)))
+print(checking.working_balance(through=date(2026, 12, 31)))
+
+for transaction in checking.transactions():
+    print(transaction.date, transaction.amount)
+```
+
+Pass the budget directory containing `Budget.ymeta`.
+Each call to `Budget.open` reads one saved snapshot.
+Use `budget.accounts` and `budget.payees` to browse active records, or `budget.account(name)` and `budget.payee(name)` to look up a unique name.
+Missing or ambiguous names raise `ValueError`.
+
+## Transactions
+
+```python
+shop = budget.payee("Shop")
+for transaction in checking.transactions(payee=shop, on=date(2026, 12, 1)):
+    print(transaction.payee.name, transaction.amount)
+
+for payment in checking.scheduled_transactions():
+    print(payment.date, payment.amount)
+```
+
+Both methods yield `Transaction` objects and accept the same filters.
+The reader parses amounts, dates and clearing status once when opening the budget.
+Invalid values raise `ValueError` during that read.
+Amounts are signed `Decimal` values and dates are `datetime.date` objects.
+A transaction's `payee` is an active `Payee` or `None` if the reference is missing or unresolved.
+For posted entries, `is_cleared` is true for cleared and reconciled transactions.
+Use `include_deleted=True` to inspect deleted entries.
+For records containing only an import ID, `fitid` is available and `date` and `amount` are `None`.
+
+## Account balances
+
+`Account.cleared_balance()` sums cleared and reconciled entries.
+`Account.working_balance()` also includes uncleared entries.
+Both return signed `Decimal` amounts and exclude deleted and scheduled entries.
+Without a cutoff, the sum includes all posted dates.
+The optional `through` date is inclusive.
+For reconciliation, use `checking.cleared_balance(through=date(2026, 12, 31), reject_later_cleared=True)`.
+This raises `ValueError` if a cleared or reconciled entry is dated January 1 or later.
+By default, the calculation ignores entries after the cutoff.
+The option requires `through` and ignores later uncleared entries.
+The calculation requires whole cents and counts verified splits once.
+Matched transactions and inconsistent splits raise `ValueError`.
+
+## Reading while YNAB is open
+
+By default the reader checks the saved files even if YNAB is running.
+It selects a full snapshot that includes the versions of all other full snapshots and checks locally visible device and diff versions.
+It raises `ValueError` for conflicting snapshots, newer changes in `.ydiff` files, or changes detected in the file list or modification times during a read.
+The reader does not apply diffs.
+Edits still in memory or awaiting cloud synchronization may be missing.
+For current balances, synchronize and close YNAB before reading.
+
+On Windows, `Budget.open(path, require_closed=True)` checks for `YNAB 4.exe` using `tasklist` before reading.
+On other platforms, close the application yourself.
+File access errors and process check failures propagate to the caller.
+
+## Development
+
+Run `uv run pytest` against synthetic budgets and `uv build` to create the wheel and source distribution.
