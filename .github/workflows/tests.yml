@@ -6,10 +6,6 @@ on:
       - '**'
   pull_request:
   workflow_call:
-    inputs:
-      release-version:
-        type: string
-        required: false
 
 permissions:
   contents: read
@@ -27,11 +23,6 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python }}
-      - name: Test the version from the release tag
-        if: inputs.release-version
-        env:
-          VERSION: ${{ inputs.release-version }}
-        run: uv version "$VERSION" --no-sync
       - name: Test the source package without MCP
         run: uv run --locked pytest
       - run: uv build
