@@ -31,7 +31,24 @@ def create_server(path: str | Path):
     from mcp.types import ToolAnnotations
     from pydantic import Field
 
-    server = FastMCP(
+    class StrictFastMCP(FastMCP):
+        async def list_tools(self):
+            tools = await super().list_tools()
+            for tool in tools:
+                tool.inputSchema["additionalProperties"] = False
+            return tools
+
+        async def call_tool(self, name, arguments):
+            # FastMCP otherwise silently drops extra arguments before calling the tool.
+            for tool in await self.list_tools():
+                if tool.name == name:
+                    unknown = arguments.keys() - tool.inputSchema.get("properties", {})
+                    if unknown:
+                        raise ValueError(f"Unknown arguments for {name}: {', '.join(sorted(unknown))}")
+                    break
+            return await super().call_tool(name, arguments)
+
+    server = StrictFastMCP(
         "ynab4",
         instructions=(
             "Use list_accounts, list_categories and list_payees to find exact names and category IDs. "
