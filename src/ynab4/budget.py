@@ -126,7 +126,7 @@ class Budget:
         if group_by not in (None, "account", "category", "payee"):
             raise ValueError("Unknown transaction grouping.")
         names = self.categories | INCOME_CATEGORIES
-        category = _resolve_category(category, names)
+        category = self._resolve_category(category, names)
 
         totals: dict[str | None, TransactionTotal] = {}
         if group_by is None:
@@ -173,7 +173,7 @@ class Budget:
         if order not in ("newest", "oldest"):
             raise ValueError("Unknown transaction order.")
         names = self.categories | INCOME_CATEGORIES
-        category = _resolve_category(category, names)
+        category = self._resolve_category(category, names)
         matches = self._matching_transactions(
             account, payee, start, end, account_scope, category, account_id=account_id, payee_id=payee_id,
         )
@@ -205,6 +205,27 @@ class Budget:
                 ],
             ))
         return rows
+
+    def _resolve_category(self, value: str | None, names: dict[str, str]) -> str | None:
+        """Resolve active and historical IDs before looking up display names."""
+        if value is None or value in names:
+            return value
+        # Removed categories can still appear in posted entries and individual split parts.
+        if any(
+            part.category_id == value
+            for account in self.accounts
+            for entry in account.transactions()
+            for part in entry.splits or (entry,)
+        ):
+            return value
+        matches = [key for key, label in names.items() if label == value]
+        if value in (SpecialCategory.TRANSFER, SpecialCategory.OFF_BUDGET, SpecialCategory.UNCATEGORIZED):
+            matches.append(SpecialCategory(value))
+        if not matches:
+            raise ValueError(f"Unknown YNAB category {value!r}.")
+        if len(matches) > 1:
+            raise ValueError(f"Ambiguous YNAB category {value!r}. Use a category ID from list_categories.")
+        return matches[0]
 
     def _category_total(self, label: str | None, key: str | None) -> TransactionTotal:
         if key is None or isinstance(key, SpecialCategory):
@@ -284,20 +305,6 @@ def _lookup(items: tuple[_Entity, ...], kind: str, name: str | None, entity_id: 
         matches = [item for item in items if item.name == name]
         if len(matches) != 1:
             raise ValueError(f"Expected exactly one active YNAB {kind} named {name!r}. Use {kind}_id for duplicates.")
-    return matches[0]
-
-
-def _resolve_category(value: str | None, names: dict[str, str]) -> str | None:
-    """Resolve a filter once, giving explicit IDs precedence over display names."""
-    if value is None or value in names:
-        return value
-    matches = [key for key, label in names.items() if label == value]
-    if value in (SpecialCategory.TRANSFER, SpecialCategory.OFF_BUDGET, SpecialCategory.UNCATEGORIZED):
-        matches.append(SpecialCategory(value))
-    if not matches:
-        raise ValueError(f"Unknown YNAB category {value!r}.")
-    if len(matches) > 1:
-        raise ValueError(f"Ambiguous YNAB category {value!r}. Use a category ID from list_categories.")
     return matches[0]
 
 

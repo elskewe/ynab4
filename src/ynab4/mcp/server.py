@@ -116,7 +116,7 @@ def create_server(path: str | Path):
         Use "on_budget" to match monthly_budget, including accounts with a missing flag.
         Use "off_budget" for accounts explicitly marked off-budget.
         Group by account, category or payee, or omit grouping for one total.
-        Filter by a unique category name or a category ID from list_categories.
+        Filter by a unique category name or ID. For removed categories, use the category_id from grouped totals.
         Groups use IDs. Category groups count only matching parts of splits.
         """
         return Budget.open(path).transaction_totals(
@@ -143,6 +143,7 @@ def create_server(path: str | Path):
         Call list_accounts, list_categories and list_payees to discover filters.
         Use account_id or account, and payee_id or payee. Use IDs for duplicate names.
         Use a unique category name or ID and inclusive YYYY-MM-DD dates.
+        For removed categories, use the category_id from transactions grouped by category.
         The default account_scope includes off-budget accounts. Limit results to 1-200 rows (default 50).
         Rows are in result. Pass next_offset as offset with the same filters and order to continue.
         A null next_offset means the last page. Each call reads a fresh snapshot.

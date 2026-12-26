@@ -261,6 +261,24 @@ def test_invalid_monthly_budget(query_budget, changes, error):
         Budget.open(query_budget)
 
 
+def test_historical_category_ids_in_posted_entries_and_splits(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["transactions"][0]["categoryId"] = "old"
+    data["transactions"][1]["subTransactions"][2]["categoryId"] = "old"
+    data["transactions"][-1]["categoryId"] = "deleted-only"
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(query_budget)
+    assert TransactionTotal("old", 2, Decimal("-15.10"), "old") in saved.transaction_totals(group_by="category")
+    assert saved.transaction_totals(category="old") == [TransactionTotal(None, 2, Decimal("-15.10"), "old")]
+    rows = saved.list_transactions(category="old", start=date(2026, 12, 1))
+    assert len(rows) == 1 and rows[0].amount == Decimal("-5.10")
+    assert rows[0].allocations[0].category_id == "old"
+    assert saved.list_transactions(category="old", account="Tracking") == []
+    with pytest.raises(ValueError, match="Unknown YNAB category"):
+        saved.transaction_totals(category="deleted-only")
+
+
 def test_monthly_budget_ignores_removed_categories(query_budget):
     snapshot = query_budget / "data/device/Budget.yfull"
     data = json.loads(snapshot.read_text())

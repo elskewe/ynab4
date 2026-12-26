@@ -1,6 +1,7 @@
 """Exercise the installed stdio server with a synthetic YNAB snapshot."""
 
 import asyncio
+import json
 import os
 import subprocess
 import sys
@@ -65,6 +66,10 @@ def test_stdio_queries(query_budget, use_env, executable):
         args=[] if use_env else [str(query_budget)],
         env=env,
     )
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["transactions"][0]["categoryId"] = "old"
+    snapshot.write_text(json.dumps(data))
     before = {p: p.read_bytes() for p in query_budget.rglob("*") if p.is_file()}
 
     async def check():
@@ -98,6 +103,12 @@ def test_stdio_queries(query_budget, use_env, executable):
                 {"id": "p2", "name": "Unused"},
             ]
             assert await query("list_transactions", payee="Unused") == []
+            historical = await query("transactions", group_by="category", end="2026-11-30")
+            category_id = historical[0]["category_id"]
+            assert category_id == "old"
+            assert (await query("transactions", category=category_id))[0]["amount"] == "-10"
+            assert (await query("list_transactions", category=category_id))[0]["date"] == "2026-11-30"
+            assert (await session.call_tool("transactions", {"category": "typo"})).isError
             categories = await query("list_categories")
             assert categories[:2] == [
                 {"category": "Food", "category_id": "food", "master_category": "Everyday"},
@@ -175,7 +186,7 @@ def test_stdio_queries(query_budget, use_env, executable):
             assert await query("monthly_budget", month="2026-12") == [
                 {
                     "category": "Food", "category_id": "food", "master_category": "Everyday",
-                    "budgeted": "20", "activity": "-9.25", "available": "30.75",
+                    "budgeted": "20", "activity": "-9.25", "available": "40.75",
                 },
                 {
                     "category": "Books", "category_id": "books", "master_category": "Everyday",

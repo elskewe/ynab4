@@ -50,6 +50,8 @@ All filters are optional.
 Use a unique exact name for `account` or `payee`, or use `account_id` or `payee_id` instead.
 Supply only one filter per account or payee.
 Use `category` with a unique category name or ID.
+For a removed category, use the ID returned by `transaction_totals(group_by="category")` or a transaction's allocations.
+The ID remains valid if a posted entry or split references it, even outside the requested date range.
 The same lookups are available through `budget.account(account_id="a")` and `budget.payee(payee_id="p")`.
 The default `account_scope="all"` includes on-budget and off-budget accounts.
 Use `account_scope="on_budget"` to match the accounts used by `monthly_budget()`, including accounts with a missing budget flag.
