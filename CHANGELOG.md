@@ -6,6 +6,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-26
+
 ### Added
 
 - Read saved YNAB 4 budgets with `Budget.open()` on Python 3.11 or later. The library uses only the standard library and opens budgets read-only.
@@ -15,4 +17,5 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 - Calculate cleared and working balances as of a given date and check for later cleared entries during reconciliation.
 - Install `ynab4[mcp]` to query saved budgets through the `ynab4-mcp` stdio server. Each tool reads a fresh snapshot.
 
-[unreleased]: https://github.com/elskewe/ynab4/commits/main/
+[unreleased]: https://github.com/elskewe/ynab4/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/elskewe/ynab4/tree/v0.1.0

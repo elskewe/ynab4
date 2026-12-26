@@ -46,7 +46,7 @@ jobs:
         run: uv run --no-project --isolated --with . --with pytest --with mcp==1.26.0 python -m pytest tests/test_mcp.py
 
   coverage:
-    if: github.event_name == 'push' && github.ref_type == 'branch'
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch')
     runs-on: ubuntu-latest
     permissions:
       contents: read
