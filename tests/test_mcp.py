@@ -118,6 +118,17 @@ def test_stdio_queries(query_budget, use_env, executable):
             assert await query("list_transactions", payee="null") == []
             assert (await query("transactions", payee="null"))[0]["count"] == 0
             assert await query("transactions", payee=None) == await query("transactions")
+            assert await query("transactions", start=None, end=None) == await query("transactions")
+            assert await query("account_balances", through=None) == await query("account_balances")
+            for name, filters in [
+                ("transactions", {"start": "null"}),
+                ("list_transactions", {"end": 0}),
+                ("list_scheduled_transactions", {"start": "2027-01-15T00:00:00"}),
+                ("account_balances", {"through": "null"}),
+                ("transactions", {"end": "2026-02-30"}),
+            ]:
+                error = await session.call_tool(name, filters)
+                assert error.isError, (name, filters)
             assert (await session.call_tool("account_balances", {"account_id": "null"})).isError
             assert (await session.call_tool("transactions", {"category": "null"})).isError
             scheduled = await query("list_scheduled_transactions")

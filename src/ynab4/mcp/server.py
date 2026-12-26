@@ -1,5 +1,6 @@
 """Read-only MCP access to one local YNAB 4 budget."""
 
+import re
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -56,6 +57,13 @@ def create_server(path: str | Path):
                     unknown = arguments.keys() - tool.inputSchema.get("properties", {})
                     if unknown:
                         raise ValueError(f"Unknown arguments for {name}: {', '.join(sorted(unknown))}")
+                    # Check the wire values before FastMCP decodes "null" or Pydantic accepts timestamps.
+                    for key in ("start", "end", "through"):
+                        value = arguments.get(key)
+                        if value is not None and (
+                            not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value)
+                        ):
+                            raise ValueError(f"{key} must be a YYYY-MM-DD date or null.")
                     arguments = {
                         key: value for key, value in arguments.items()
                         if key not in text_filters or value is not None
