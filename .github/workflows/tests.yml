@@ -30,3 +30,25 @@ jobs:
           uv sync --locked --no-install-project
           uv pip install --python .wheel-venv dist/*.whl
           uv run --no-sync pytest
+
+  coverage:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.11"
+      - name: Measure statement and branch coverage
+        run: |
+          uv run --locked --with coverage python -m coverage run --branch --source=ynab4 -m pytest
+          uv run --locked --with coverage python -m coverage xml
+      - uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true
+          files: coverage.xml
+          disable_search: true
+          fail_ci_if_error: true

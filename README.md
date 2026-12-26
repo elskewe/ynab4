@@ -1,5 +1,7 @@
 # ynab4
 
+[![Coverage](https://codecov.io/gh/elskewe/ynab4/branch/master/graph/badge.svg)](https://codecov.io/gh/elskewe/ynab4)
+
 Read saved budgets from the YNAB 4 desktop application using Python 3.11 or later.
 The reader uses only the standard library and opens budget files read-only.
 
