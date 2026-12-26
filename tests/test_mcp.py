@@ -69,6 +69,7 @@ def test_stdio_queries(query_budget, use_env, executable):
     snapshot = query_budget / "data/device/Budget.yfull"
     data = json.loads(snapshot.read_text())
     data["transactions"][0]["categoryId"] = "old"
+    data["payees"][1]["name"] = "null"
     snapshot.write_text(json.dumps(data))
     before = {p: p.read_bytes() for p in query_budget.rglob("*") if p.is_file()}
 
@@ -100,12 +101,17 @@ def test_stdio_queries(query_budget, use_env, executable):
             ]
             assert await query("list_payees") == [
                 {"id": "p", "name": "Shop"},
-                {"id": "p2", "name": "Unused"},
+                {"id": "p2", "name": "null"},
             ]
-            assert await query("list_transactions", payee="Unused") == []
+            assert await query("list_transactions", payee="null") == []
+            assert (await query("transactions", payee="null"))[0]["count"] == 0
+            assert await query("transactions", payee=None) == await query("transactions")
+            assert (await session.call_tool("account_balances", {"account_id": "null"})).isError
+            assert (await session.call_tool("transactions", {"category": "null"})).isError
             scheduled = await query("list_scheduled_transactions")
             assert [row["date"] for row in scheduled] == ["2027-01-01", "2027-01-15"]
             assert scheduled[1]["frequency"] == "Monthly"
+            assert await query("list_scheduled_transactions", payee="null") == scheduled[1:]
             assert await query("list_scheduled_transactions", offset=1) == scheduled[1:]
             payments = await query(
                 "list_scheduled_transactions", account_id="a", payee_id="p2", category="food",

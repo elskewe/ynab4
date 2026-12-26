@@ -38,6 +38,10 @@ def create_server(path: str | Path):
     from mcp.types import ToolAnnotations
     from pydantic import Field
 
+    # FastMCP JSON-decodes strings for union types, turning the literal "null" into None.
+    # Keep text filters typed as str and handle omitted or explicit null values at the boundary.
+    text_filters = {"account", "account_id", "payee", "payee_id", "category"}
+
     class StrictFastMCP(FastMCP):
         async def list_tools(self):
             tools = await super().list_tools()
@@ -52,6 +56,10 @@ def create_server(path: str | Path):
                     unknown = arguments.keys() - tool.inputSchema.get("properties", {})
                     if unknown:
                         raise ValueError(f"Unknown arguments for {name}: {', '.join(sorted(unknown))}")
+                    arguments = {
+                        key: value for key, value in arguments.items()
+                        if key not in text_filters or value is not None
+                    }
                     break
             return await super().call_tool(name, arguments)
 
@@ -100,11 +108,11 @@ def create_server(path: str | Path):
 
     @server.tool(annotations=read_only)
     def transactions(
-        account: str | None = None,
-        category: str | None = None,
-        payee: str | None = None,
-        account_id: str | None = None,
-        payee_id: str | None = None,
+        account: str = Field(default=None),
+        category: str = Field(default=None),
+        payee: str = Field(default=None),
+        account_id: str = Field(default=None),
+        payee_id: str = Field(default=None),
         start: date | None = None,
         end: date | None = None,
         group_by: Literal["account", "category", "payee"] | None = None,
@@ -128,11 +136,11 @@ def create_server(path: str | Path):
 
     @server.tool(annotations=read_only)
     def list_transactions(
-        account: str | None = None,
-        category: str | None = None,
-        payee: str | None = None,
-        account_id: str | None = None,
-        payee_id: str | None = None,
+        account: str = Field(default=None),
+        category: str = Field(default=None),
+        payee: str = Field(default=None),
+        account_id: str = Field(default=None),
+        payee_id: str = Field(default=None),
         start: date | None = None,
         end: date | None = None,
         account_scope: Literal["all", "on_budget", "off_budget"] = "all",
@@ -160,11 +168,11 @@ def create_server(path: str | Path):
 
     @server.tool(annotations=read_only)
     def list_scheduled_transactions(
-        account: str | None = None,
-        category: str | None = None,
-        payee: str | None = None,
-        account_id: str | None = None,
-        payee_id: str | None = None,
+        account: str = Field(default=None),
+        category: str = Field(default=None),
+        payee: str = Field(default=None),
+        account_id: str = Field(default=None),
+        payee_id: str = Field(default=None),
         start: date | None = None,
         end: date | None = None,
         account_scope: Literal["all", "on_budget", "off_budget"] = "all",
@@ -187,7 +195,7 @@ def create_server(path: str | Path):
 
     @server.tool(annotations=read_only)
     def account_balances(
-        account: str | None = None, through: date | None = None, account_id: str | None = None,
+        account: str = Field(default=None), through: date | None = None, account_id: str = Field(default=None),
         reject_later_cleared: Annotated[bool, Field(strict=True)] = False,
     ) -> list[AccountBalance]:
         """Get cleared and working balances for one account or all active accounts.
