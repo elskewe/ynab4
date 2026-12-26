@@ -27,6 +27,12 @@ Each call to `Budget.open` reads one saved snapshot.
 Use `budget.accounts` and `budget.payees` to browse active records, or `budget.account(name)` and `budget.payee(name)` to look up a unique name.
 Missing or ambiguous names raise `ValueError`.
 
+## Public API
+
+Import `Budget`, `Account`, `Payee`, `Transaction` and `ensure_ynab_closed` from `ynab4`.
+The supported API covers these exports and the methods and attributes documented here.
+Use `Budget.open()` to read a budget. The low-level `ynab4.snapshot.read_snapshot()` function and record factories are internal.
+
 ## Transactions
 
 ```python
@@ -70,10 +76,11 @@ The reader does not apply diffs.
 Edits still in memory or awaiting cloud synchronization may be missing.
 For current balances, synchronize and close YNAB before reading.
 
-On Windows, `Budget.open(path, require_closed=True)` checks for `YNAB 4.exe` using `tasklist` before reading.
+On Windows, `Budget.open(path, require_closed=True)` calls `ensure_ynab_closed()` before reading.
+You can also call `ensure_ynab_closed()` directly. It uses `tasklist` and raises `ValueError` if `YNAB 4.exe` is running.
 On other platforms, close the application yourself.
 File access errors and process check failures propagate to the caller.
 
 ## Development
 
-Run `uv run pytest` against synthetic budgets and `uv build` to create the wheel and source distribution.
+Run `uv run --locked pytest` against synthetic budgets and `uv build` to create the wheel and source distribution.
