@@ -34,6 +34,32 @@ def test_transaction_totals(query_budget):
         saved.transaction_totals(group_by="date")
 
 
+def test_list_transactions(query_budget):
+    saved = Budget.open(query_budget)
+    rows = saved.list_transactions()
+    assert [row.amount for row in rows] == [Decimal("-2"), Decimal("-12.35"), Decimal("-100"), Decimal("-10")]
+    assert saved.list_transactions(limit=1) == rows[:1]
+    assert saved.list_transactions(order="oldest", limit=1) == rows[-1:]
+    assert rows[0].is_cleared is False
+    assert rows[0].payee is None
+    assert [(part.category_id, part.amount) for part in rows[1].allocations] == [
+        ("food", Decimal("-7.25")), ("books", Decimal("-5.10")),
+    ]
+    filters = {"category": "food", "account_scope": "on_budget", "start": date(2026, 12, 1)}
+    matched = saved.list_transactions(**filters)
+    total = saved.transaction_totals(**filters)[0]
+    assert len(matched) == total.count
+    assert sum(row.amount for row in matched) == total.amount
+    assert matched[1].transaction_amount == Decimal("-12.35")
+    assert matched[1].allocations == rows[1].allocations[:1]
+    assert saved.list_transactions(category="Books", start=date(2026, 12, 2)) == []
+    for limit in (0, 201, True):
+        with pytest.raises(ValueError, match="Limit"):
+            saved.list_transactions(limit=limit)
+    with pytest.raises(ValueError, match="Unknown transaction order"):
+        saved.list_transactions(order="invalid")
+
+
 def test_transaction_account_scope(query_budget):
     saved = Budget.open(query_budget)
     assert saved.transaction_totals(account_scope="on_budget", group_by="account") == [

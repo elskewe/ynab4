@@ -71,7 +71,9 @@ def test_stdio_queries(query_budget, use_env, executable):
         async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
             await session.initialize()
             tools = (await session.list_tools()).tools
-            assert {tool.name for tool in tools} == {"list_accounts", "transactions", "account_balances", "monthly_budget"}
+            assert {tool.name for tool in tools} == {
+                "list_accounts", "transactions", "list_transactions", "account_balances", "monthly_budget",
+            }
             assert all(tool.annotations.readOnlyHint for tool in tools)
 
             async def query(name, **args):
@@ -95,6 +97,19 @@ def test_stdio_queries(query_budget, use_env, executable):
                 {"group": "Food", "count": 2, "amount": "-9.25", "category_id": "food", "master_category": "Everyday"},
                 {"group": "Books", "count": 1, "amount": "-5.1", "category_id": "books", "master_category": "Everyday"},
             ]
+            assert await query(
+                "list_transactions", account="Checking", category="Food", payee="Shop",
+                start="2026-12-01", end="2026-12-01",
+            ) == [
+                {
+                    "date": "2026-12-01", "account": "Checking", "payee": "Shop", "is_cleared": True,
+                    "amount": "-7.25", "transaction_amount": "-12.35",
+                    "allocations": [{"category": "Food", "category_id": "food", "amount": "-7.25"}],
+                },
+            ]
+            oldest = await query("list_transactions", limit=1, order="oldest")
+            assert len(oldest) == 1 and oldest[0]["date"] == "2026-11-30"
+            assert (await session.call_tool("list_transactions", {"limit": 201})).isError
             for scope, amount in [("all", "-109.25"), ("on_budget", "-9.25"), ("off_budget", "-100")]:
                 rows = await query("transactions", category="Food", start="2026-12-01", account_scope=scope)
                 assert rows[0]["amount"] == amount

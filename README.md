@@ -31,7 +31,7 @@ Missing or ambiguous names raise `ValueError`.
 
 ## Public API
 
-Import `Budget`, `Account`, `Payee`, `Transaction`, `Split`, `TransactionTotal`, `CategoryBudget`, `SpecialCategory` and `ensure_ynab_closed` from `ynab4`.
+Import `Budget`, `Account`, `Payee`, `Transaction`, `Split`, `TransactionRow`, `CategoryAllocation`, `TransactionTotal`, `CategoryBudget`, `SpecialCategory` and `ensure_ynab_closed` from `ynab4`.
 The supported API covers these exports and the methods and attributes documented here.
 Use `Budget.open()` to read a budget. The low-level `ynab4.snapshot.read_snapshot()` function and record factories are internal.
 
@@ -88,6 +88,13 @@ For splits, each group counts the parent once and sums only the matching parts.
 The `is_transfer` flag on a transaction or split identifies entries with a target account.
 `Transaction.allocations()` combines amounts by category ID.
 
+`budget.list_transactions()` uses the same filters as `transaction_totals()` and returns one `TransactionRow` per matching posted entry.
+The default is the 50 newest matches. Set `order="oldest"` for ascending dates and `limit` to an integer from 1 to 200.
+Each row includes the date, account, payee, clearing status and signed amounts.
+`transaction_amount` covers the entire entry.
+`amount` sums the matching parts, which `allocations` lists by category ID and name.
+For example, filtering a 12.35 purchase split between 7.25 for food and 5.10 for books by food returns `amount=-7.25` and `transaction_amount=-12.35`.
+
 `Budget.categories` maps active spending category IDs to names.
 `monthly_budget()` returns one `CategoryBudget` per category for the calendar month containing the given date.
 Activity sums signed posted amounts from on-budget accounts. Available adds activity and budgeted amounts to the previous balance.
@@ -139,6 +146,7 @@ Each call reads the latest consistent saved snapshot. The server only reads budg
 | --- | --- | --- |
 | `list_accounts` | None | Active account names, IDs, budget status and visibility, including hidden accounts |
 | `transactions` | Optional `account`, `account_scope`, `category`, `payee`, `start`, `end`, `group_by` | Posted transaction counts and signed totals, optionally grouped by account, category or payee |
+| `list_transactions` | Same filters as `transactions`, plus `order` and `limit` | Individual posted entries with matching category allocations, ordered by date |
 | `account_balances` | Optional `account` and `through` | Budget status, cleared and working balances for one or all active accounts |
 | `monthly_budget` | Required `month` in `YYYY-MM` format | Budgeted, activity and available amounts per spending category |
 

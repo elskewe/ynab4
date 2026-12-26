@@ -6,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
 
-from ynab4 import Budget, CategoryBudget, TransactionTotal
+from ynab4 import Budget, CategoryBudget, TransactionRow, TransactionTotal
 
 
 @dataclass(frozen=True)
@@ -72,6 +72,28 @@ def create_server(path: str | Path):
         return Budget.open(path).transaction_totals(
             account=account, category=category, payee=payee, start=start, end=end,
             group_by=group_by, account_scope=account_scope,
+        )
+
+    @server.tool(annotations=read_only)
+    def list_transactions(
+        account: str | None = None,
+        category: str | None = None,
+        payee: str | None = None,
+        start: date | None = None,
+        end: date | None = None,
+        account_scope: Literal["all", "on_budget", "off_budget"] = "all",
+        order: Literal["newest", "oldest"] = "newest",
+        limit: Annotated[int, Field(ge=1, le=200, strict=True)] = 50,
+    ) -> list[TransactionRow]:
+        """List posted transactions by date, newest first by default. Use the same filters as transactions.
+        Use exact account and payee names, a unique category name or ID, and inclusive YYYY-MM-DD dates.
+        The default account_scope includes off-budget accounts. Limit results to 1-200 rows (default 50).
+        Each row represents one purchase or other entry. With a category filter, amount and allocations
+        cover only matching split parts. transaction_amount is the full signed amount.
+        """
+        return Budget.open(path).list_transactions(
+            account=account, category=category, payee=payee, start=start, end=end,
+            account_scope=account_scope, order=order, limit=limit,
         )
 
     @server.tool(annotations=read_only)

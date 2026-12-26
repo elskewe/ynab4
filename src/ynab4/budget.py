@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
+from heapq import nlargest, nsmallest
 from pathlib import Path
 from typing import Literal, Self
 
@@ -22,6 +23,35 @@ class TransactionTotal:
     amount: Decimal = Decimal(0)
     category_id: str | None = None
     master_category: str | None = None
+
+
+@dataclass(frozen=True)
+class CategoryAllocation:
+    category: str
+    category_id: str | None
+    amount: Decimal
+
+
+@dataclass(frozen=True)
+class TransactionRow:
+    date: date
+    account: str
+    payee: str | None
+    amount: Decimal
+    transaction_amount: Decimal
+    is_cleared: bool | None
+    allocations: list[CategoryAllocation]
+
+
+@dataclass(frozen=True)
+class _TransactionMatch:
+    account: Account
+    transaction: Transaction
+    allocations: dict[str, Decimal]
+
+    @property
+    def amount(self) -> Decimal:
+        return sum(self.allocations.values(), Decimal(0))
 
 
 @dataclass(frozen=True)
@@ -75,8 +105,16 @@ class Budget:
         totals: dict[str | None, TransactionTotal] = {}
         if group_by is None:
             totals[None] = self._category_total(None, category)
-        for current, entry in self._matching_transactions(account, payee, start, end, account_scope):
-            amounts = _group_amounts(entry, current, category, group_by)
+        matches = self._matching_transactions(account, payee, start, end, account_scope, category)
+        for match in matches:
+            amounts = match.allocations
+            if group_by != "category":
+                group = None
+                if group_by == "account":
+                    group = match.account.name
+                elif group_by == "payee" and match.transaction.payee:
+                    group = match.transaction.payee.name
+                amounts = {group: match.amount}
             for group, amount in amounts.items():
                 if group not in totals:
                     if group_by == "category" and group is not None:
@@ -87,6 +125,42 @@ class Budget:
                 total.count += 1
                 total.amount += amount
         return list(totals.values())
+
+    def list_transactions(
+        self, *, account: str | None = None, category: str | None = None, payee: str | None = None,
+        start: date | None = None, end: date | None = None,
+        account_scope: Literal["all", "on_budget", "off_budget"] = "all",
+        order: Literal["newest", "oldest"] = "newest", limit: int = 50,
+    ) -> list[TransactionRow]:
+        """Return one row per matching posted transaction, ordered by date."""
+        if type(limit) is not int or not 1 <= limit <= 200:
+            raise ValueError("Limit must be an integer from 1 to 200.")
+        if order not in ("newest", "oldest"):
+            raise ValueError("Unknown transaction order.")
+        names = self.categories | INCOME_CATEGORIES
+        category = _resolve_category(category, names)
+        matches = self._matching_transactions(account, payee, start, end, account_scope, category)
+        select = nlargest if order == "newest" else nsmallest
+        rows = []
+        for match in select(limit, matches, key=lambda match: match.transaction.date):
+            entry = match.transaction
+            rows.append(TransactionRow(
+                date=entry.date,
+                account=match.account.name,
+                payee=entry.payee.name if entry.payee else None,
+                amount=match.amount,
+                transaction_amount=entry.amount,
+                is_cleared=entry.is_cleared,
+                allocations=[
+                    CategoryAllocation(
+                        category=names.get(key, key),
+                        category_id=None if isinstance(key, SpecialCategory) else key,
+                        amount=amount,
+                    )
+                    for key, amount in match.allocations.items()
+                ],
+            ))
+        return rows
 
     def _category_total(self, label: str | None, key: str | None) -> TransactionTotal:
         if key is None or isinstance(key, SpecialCategory):
@@ -99,7 +173,8 @@ class Budget:
     def _matching_transactions(
         self, account: str | None, payee: str | None, start: date | None, end: date | None,
         account_scope: Literal["all", "on_budget", "off_budget"],
-    ) -> Iterator[tuple[Account, Transaction]]:
+        category: str | None,
+    ) -> Iterator[_TransactionMatch]:
         if account_scope not in ("all", "on_budget", "off_budget"):
             raise ValueError("Unknown account scope.")
         if start and end and start > end:
@@ -116,7 +191,13 @@ class Budget:
                     raise ValueError("Incomplete YNAB transaction.")
                 if (start and entry.date < start) or (end and entry.date > end):
                     continue
-                yield current, entry
+                allocations = defaultdict(Decimal)
+                for part in entry._parts():
+                    key = _category_key(part, current)
+                    if category is None or category == key:
+                        allocations[key] += part.amount
+                if allocations:
+                    yield _TransactionMatch(account=current, transaction=entry, allocations=allocations)
 
     def monthly_budget(self, month: date) -> list[CategoryBudget]:
         """Return category amounts for the calendar month containing the given date."""
@@ -172,21 +253,3 @@ def _category_key(part: Split, account: Account) -> str:
     if account.on_budget is False:
         return SpecialCategory.OFF_BUDGET
     return SpecialCategory.UNCATEGORIZED
-
-
-def _group_amounts(
-    entry: Transaction, account: Account, category: str | None, group_by: str | None,
-) -> dict[str | None, Decimal]:
-    """Combine matching split parts before counting the parent once per group."""
-    group = None
-    if group_by == "account":
-        group = account.name
-    elif group_by == "payee" and entry.payee:
-        group = entry.payee.name
-
-    amounts = defaultdict(Decimal)
-    for part in entry._parts():
-        key = _category_key(part, account)
-        if category is None or category == key:
-            amounts[key if group_by == "category" else group] += part.amount
-    return amounts
