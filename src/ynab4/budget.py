@@ -32,6 +32,12 @@ class TransactionTotal:
     payee_id: str | None = None
 
 
+class TransactionTotalPage(list[TransactionTotal]):
+    """Transaction totals with the offset for the next page of groups."""
+
+    next_offset: int | None = None
+
+
 @dataclass(frozen=True)
 class CategoryAllocation:
     category: str
@@ -155,10 +161,18 @@ class Budget:
         start: date | None = None, end: date | None = None,
         group_by: Literal["account", "category", "payee"] | None = None,
         account_scope: Literal["all", "on_budget", "off_budget"] = "all",
-    ) -> list[TransactionTotal]:
+        order: Literal["snapshot", "amount_asc", "amount_desc", "count_desc"] = "snapshot",
+        limit: int | None = None, offset: int = 0,
+    ) -> TransactionTotalPage:
         """Sum posted entries over an inclusive date range, counting each parent once per group."""
         if group_by not in (None, "account", "category", "payee"):
             raise ValueError("Unknown transaction grouping.")
+        if order not in ("snapshot", "amount_asc", "amount_desc", "count_desc"):
+            raise ValueError("Unknown transaction total order.")
+        _validate_offset(offset)
+        if group_by is None and offset:
+            raise ValueError("An offset requires group_by.")
+        end_index = _page_end(offset, limit) if limit is not None else None
         names = self.categories | INCOME_CATEGORIES
         category = self._resolve_category(category, names)
 
@@ -190,7 +204,16 @@ class Budget:
                 total = totals[key]
                 total.count += 1
                 total.amount += amount
-        return list(totals.values())
+        rows = list(totals.values())
+        # Stable sorting preserves first appearance for ties across pages.
+        if order == "count_desc":
+            rows.sort(key=lambda row: row.count, reverse=True)
+        elif order in ("amount_asc", "amount_desc"):
+            rows.sort(key=lambda row: row.amount, reverse=order == "amount_desc")
+        page = TransactionTotalPage(rows[offset:end_index])
+        if end_index is not None and len(rows) > end_index:
+            page.next_offset = end_index
+        return page
 
     def list_transactions(
         self, *, account: str | None = None, category: str | None = None, payee: str | None = None,
@@ -331,9 +354,13 @@ class Budget:
         return _lookup(self.payees, "payee", name, payee_id)
 
 
-def _page_end(offset: int, limit: int) -> int:
+def _validate_offset(offset: int) -> None:
     if type(offset) is not int or offset < 0:
         raise ValueError("Offset must be a non-negative integer.")
+
+
+def _page_end(offset: int, limit: int) -> int:
+    _validate_offset(offset)
     if type(limit) is not int or not 1 <= limit <= 200:
         raise ValueError("Limit must be an integer from 1 to 200.")
     return offset + limit

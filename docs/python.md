@@ -2,7 +2,7 @@
 
 ## Public API
 
-Import `Budget`, `Account`, `Payee`, `PayeePage`, `Transaction`, `Split`, `TransactionRow`, `TransactionPage`, `CategoryAllocation`, `TransactionTotal`, `CategoryInfo`, `CategoryBudget`, `SpecialCategory` and `ensure_ynab_closed` from `ynab4`.
+Import `Budget`, `Account`, `Payee`, `PayeePage`, `Transaction`, `Split`, `TransactionRow`, `TransactionPage`, `CategoryAllocation`, `TransactionTotal`, `TransactionTotalPage`, `CategoryInfo`, `CategoryBudget`, `SpecialCategory` and `ensure_ynab_closed` from `ynab4`.
 The supported API covers these exports and the methods and attributes documented here.
 Use `Budget.open()` to read a budget. The low-level `ynab4.snapshot.read_snapshot()` function and record factories are internal.
 
@@ -49,7 +49,7 @@ for row in budget.monthly_budget(date(2026, 12, 1)):
     print(row.category, row.budgeted, row.activity, row.available)
 ```
 
-`transaction_totals()` returns a list of `TransactionTotal` rows for posted entries.
+`transaction_totals()` returns a `TransactionTotalPage`, a list of `TransactionTotal` rows for posted entries.
 All filters are optional.
 Use a unique exact name for `account` or `payee`, or use `account_id` or `payee_id` instead.
 Supply only one filter per account or payee.
@@ -70,6 +70,12 @@ Use `SpecialCategory` for income, transfers and entries without a spending categ
 For example, `budget.transaction_totals(category=SpecialCategory.OFF_BUDGET)` selects uncategorized entries from off-budget accounts without a transfer target.
 Transfers with a spending category use that category.
 Both date boundaries are inclusive. Group by `account`, `category` or `payee`, or omit `group_by` for one total.
+Python returns all groups by default.
+Set `limit` to 1–200 to page through groups and pass `page.next_offset` as `offset` with the same query until it is `None`.
+The default `order="snapshot"` follows first appearance.
+Use `amount_asc` for the most negative signed totals first, `amount_desc` for the highest first or `count_desc` for the most entries first.
+Ties retain first appearance.
+Without grouping, the total includes all matches and `offset` must be zero.
 Account and payee groups use IDs and include the display name in `group` and the ID in `account_id` or `payee_id`.
 Entries without a resolved payee share a group with both fields set to `None`.
 For splits, each group counts the parent once and sums only the matching parts.

@@ -59,6 +59,44 @@ def test_transaction_totals(query_budget):
         saved.transaction_totals(group_by="date")
 
 
+def test_grouped_totals_keep_ties_in_snapshot_order(budget):
+    snapshot = budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    entry = data["transactions"][0]
+    data["payees"] = [{"entityId": str(i), "name": f"Shop {i}"} for i in range(501)]
+    data["transactions"] = [{**entry, "payeeId": payee["entityId"]} for payee in data["payees"]]
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(budget)
+    filters = {"group_by": "payee", "order": "count_desc"}
+    assert len(saved.transaction_totals(**filters)) == 501
+    page = saved.transaction_totals(**filters, offset=400, limit=100)
+    assert [row.payee_id for row in page] == [str(i) for i in range(400, 500)]
+    assert page.next_offset == 500
+    assert saved.transaction_totals(limit=1)[0].count == 501
+
+
+def test_grouped_total_pages(query_budget):
+    saved = Budget.open(query_budget)
+    filters = {"group_by": "account", "order": "amount_asc"}
+    first = saved.transaction_totals(**filters, limit=1)
+    assert first[0].account_id == "b" and first.next_offset == 1
+    last = saved.transaction_totals(**filters, offset=first.next_offset, limit=1)
+    assert last[0].account_id == "a" and last.next_offset is None
+    assert first + last == saved.transaction_totals(**filters)
+    assert saved.transaction_totals(**filters, offset=2) == []
+    assert saved.transaction_totals(group_by="account", order="amount_desc")[0].account_id == "a"
+    assert saved.transaction_totals(group_by="account", order="count_desc")[0].account_id == "a"
+    assert saved.transaction_totals(limit=1) == [TransactionTotal(None, 4, Decimal("-124.35"))]
+    with pytest.raises(ValueError, match="group_by"):
+        saved.transaction_totals(offset=1)
+    with pytest.raises(ValueError, match="total order"):
+        saved.transaction_totals(group_by="account", order="invalid")
+    with pytest.raises(ValueError, match="Limit"):
+        saved.transaction_totals(group_by="account", limit=201)
+    with pytest.raises(ValueError, match="Offset"):
+        saved.transaction_totals(group_by="account", offset=-1)
+
+
 def test_list_transactions(query_budget):
     saved = Budget.open(query_budget)
     rows = saved.list_transactions()

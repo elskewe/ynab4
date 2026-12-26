@@ -28,6 +28,12 @@ class AccountBalance:
 
 
 @dataclass(frozen=True)
+class TotalListing:
+    result: list[TransactionTotal]
+    next_offset: int | None
+
+
+@dataclass(frozen=True)
 class TransactionListing:
     result: list[TransactionRow]
     next_offset: int | None
@@ -75,7 +81,7 @@ def create_server(path: str | Path):
         "ynab4",
         instructions=(
             "Use list_accounts, list_categories and list_payees to find exact names and IDs. "
-            "Use transactions for complete totals and list_transactions for individual entries. "
+            "Use transactions without group_by for a complete total and list_transactions for individual entries. "
             "Use list_scheduled_transactions for saved schedules, earliest first. "
             "Listings default to 50 matches. "
             'To compare spending with monthly_budget, use account_scope="on_budget" and the same month. '
@@ -132,7 +138,10 @@ def create_server(path: str | Path):
         end: date | None = None,
         group_by: Literal["account", "category", "payee"] | None = None,
         account_scope: Literal["all", "on_budget", "off_budget"] = "all",
-    ) -> list[TransactionTotal]:
+        order: Literal["snapshot", "amount_asc", "amount_desc", "count_desc"] = "snapshot",
+        limit: Annotated[int, Field(ge=1, le=200, strict=True)] = 50,
+        offset: Annotated[int, Field(ge=0, strict=True)] = 0,
+    ) -> TotalListing:
         """Count posted transactions and sum signed amounts. Use exact names and inclusive YYYY-MM-DD dates.
         Call list_accounts, list_categories and list_payees to discover filters.
         Use account_id or account, and payee_id or payee. Use IDs for duplicate names.
@@ -140,14 +149,20 @@ def create_server(path: str | Path):
         Use "on_budget" to match monthly_budget, including accounts with a missing flag.
         Use "off_budget" for accounts explicitly marked off-budget.
         Group by account, category or payee, or omit grouping for one total.
+        For groups, order by first appearance (snapshot), signed amount (amount_asc for most negative
+        first, amount_desc for highest first), or transaction count (count_desc for busiest first).
+        Rows are in result. Limit groups to 1-200 rows (default 50). Pass next_offset as offset with
+        the same filters, grouping and order to continue. A null next_offset means the last page.
+        Without grouping the total covers all matches and offset must be zero.
         Filter by a unique category name or ID. For removed categories, use the category_id from grouped totals.
         Groups use IDs. Category groups count only matching parts of splits.
         """
-        return Budget.open(path).transaction_totals(
+        rows = Budget.open(path).transaction_totals(
             account=account, category=category, payee=payee, start=start, end=end,
             account_id=account_id, payee_id=payee_id,
-            group_by=group_by, account_scope=account_scope,
+            group_by=group_by, account_scope=account_scope, order=order, limit=limit, offset=offset,
         )
+        return TotalListing(result=rows, next_offset=rows.next_offset)
 
     @server.tool(annotations=read_only)
     def list_transactions(

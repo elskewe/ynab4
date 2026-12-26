@@ -195,6 +195,16 @@ def test_stdio_queries(query_budget, use_env, executable):
             assert [row["account_id"] for row in accounts] == ["a", "b"]
             payees = await query("transactions", group_by="payee")
             assert [row["payee_id"] for row in payees] == [None, "p"]
+            filters = {"group_by": "payee", "order": "amount_desc", "limit": 1}
+            page = await session.call_tool("transactions", filters)
+            assert not page.isError
+            assert page.structuredContent == {"result": payees[1:], "next_offset": 1}
+            assert json.loads(page.content[0].text) == page.structuredContent
+            page = await session.call_tool("transactions", {**filters, "offset": 1})
+            assert page.structuredContent == {"result": payees[:1], "next_offset": None}
+            assert await query("transactions", limit=1) == await query("transactions")
+            for args in [{"offset": 1}, {"limit": 201}, {"offset": -1}, {"order": "invalid"}]:
+                assert (await session.call_tool("transactions", args)).isError
             assert await query("list_transactions", account_id="a", payee_id="p") == await query(
                 "list_transactions", account="Checking", payee="Shop"
             )
