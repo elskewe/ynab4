@@ -71,7 +71,7 @@ def test_stdio_queries(query_budget, use_env, executable):
         async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
             await session.initialize()
             tools = (await session.list_tools()).tools
-            assert {tool.name for tool in tools} == {"transactions", "account_balances", "monthly_budget"}
+            assert {tool.name for tool in tools} == {"list_accounts", "transactions", "account_balances", "monthly_budget"}
             assert all(tool.annotations.readOnlyHint for tool in tools)
 
             async def query(name, **args):
@@ -79,6 +79,10 @@ def test_stdio_queries(query_budget, use_env, executable):
                 assert not result.isError, result.content
                 return result.structuredContent["result"]
 
+            assert await query("list_accounts") == [
+                {"account": "Checking", "account_id": "a", "on_budget": None, "hidden": None},
+                {"account": "Tracking", "account_id": "b", "on_budget": False, "hidden": None},
+            ]
             assert await query(
                 "transactions", account="Checking", category="Food", payee="Shop",
                 start="2026-12-01", end="2026-12-01",

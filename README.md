@@ -128,10 +128,13 @@ Each call reads the latest consistent saved snapshot. The server only reads budg
 
 | Tool | Inputs | Result |
 | --- | --- | --- |
+| `list_accounts` | None | Active account names, IDs, budget status and visibility, including hidden accounts |
 | `transactions` | Optional `account`, `category`, `payee`, `start`, `end`, `group_by` | Posted transaction counts and signed totals, optionally grouped by account, category or payee |
 | `account_balances` | Optional `account` and `through` | Cleared and working balances for one or all active accounts |
 | `monthly_budget` | Required `month` in `YYYY-MM` format | Budgeted, activity and available amounts per spending category |
 
+Call `list_accounts` to discover the exact names to use in the `account` filter.
+The `on_budget` and `hidden` flags are `null` when absent from the snapshot.
 Use inclusive `YYYY-MM-DD` dates and exact names. Category filters also accept IDs.
 The structured response contains a `result` array with monetary amounts encoded as decimal strings.
 

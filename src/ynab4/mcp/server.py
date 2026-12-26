@@ -10,6 +10,14 @@ from ynab4 import Budget, CategoryBudget, TransactionTotal
 
 
 @dataclass(frozen=True)
+class AccountInfo:
+    account: str
+    account_id: str
+    on_budget: bool | None
+    hidden: bool | None
+
+
+@dataclass(frozen=True)
 class AccountBalance:
     account: str
     cleared: Decimal
@@ -26,6 +34,22 @@ def create_server(path: str | Path):
     read_only = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 
     @server.tool(annotations=read_only)
+    def list_accounts() -> list[AccountInfo]:
+        """List active accounts, including hidden accounts, without calculating balances.
+        Use the exact account name in transactions and account_balances.
+        The on_budget and hidden flags are null when absent from the snapshot.
+        """
+        return [
+            AccountInfo(
+                account=item.name,
+                account_id=item.id,
+                on_budget=item.on_budget,
+                hidden=item.hidden,
+            )
+            for item in Budget.open(path).accounts
+        ]
+
+    @server.tool(annotations=read_only)
     def transactions(
         account: str | None = None,
         category: str | None = None,
@@ -35,6 +59,7 @@ def create_server(path: str | Path):
         group_by: Literal["account", "category", "payee"] | None = None,
     ) -> list[TransactionTotal]:
         """Count posted transactions and sum signed amounts. Use exact names and inclusive YYYY-MM-DD dates.
+        Call list_accounts to discover account names.
         Group by account, category or payee, or omit grouping for one total.
         Category filters accept names or IDs and count only matching parts of splits.
         """
@@ -47,6 +72,7 @@ def create_server(path: str | Path):
         account: str | None = None, through: date | None = None,
     ) -> list[AccountBalance]:
         """Get cleared and working balances for one exact account name or all active accounts.
+        Call list_accounts to discover account names.
         The optional through date (YYYY-MM-DD) is inclusive. Working balances include uncleared entries.
         """
         budget = Budget.open(path)
