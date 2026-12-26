@@ -9,10 +9,12 @@ import pytest
 from ynab4 import Account, Budget, Payee, Transaction
 
 
-def _open_budget(path, transactions, *, scheduled=None):
+def _open_budget(path, transactions, *, scheduled=None, accounts=None):
     """Replace the fixture's entries before opening the budget through the public API."""
     full = path / "data" / "device" / "Budget.yfull"
     snapshot = json.loads(full.read_text())
+    if accounts is not None:
+        snapshot["accounts"] = accounts
     snapshot["transactions"] = transactions
     snapshot["scheduledTransactions"] = scheduled or []
     full.write_text(json.dumps(snapshot))
@@ -35,12 +37,90 @@ def test_cleared_balance_counts_verified_split_once(budget):
     assert account.cleared_balance() == Decimal("-10.25")
 
 
+@pytest.mark.parametrize("before_deletion", [True, False])
+def test_split_transfer_counts_each_account_once(budget, before_deletion):
+    accounts = [{"accountName": "Checking", "entityId": "a"}, {"accountName": "Savings", "entityId": "b"}]
+    entry = {"entityType": "transaction", "date": "2026-12-26", "cleared": "Uncleared"}
+    parts = [
+        {"entityType": "subTransaction", "parentTransactionId": "split", "amount": -10},
+        {"entityType": "subTransaction", "parentTransactionId": "split", "amount": -15,
+         "entityId": "part", "targetAccountId": "b", "transferTransactionId": "part_T_0"},
+    ]
+    # YNAB omitted the removed part from the next full snapshot.
+    if before_deletion:
+        parts.append({"entityType": "subTransaction", "parentTransactionId": "split", "amount": -5})
+    total = -30 if before_deletion else -25
+    source = {**entry, "accountId": "a", "entityId": "split", "amount": total, "subTransactions": parts}
+    destination = {
+        **entry, "accountId": "b", "entityId": "part_T_0", "amount": 15,
+        "targetAccountId": "a", "transferTransactionId": "part",
+    }
+    saved = _open_budget(budget, [source, destination], accounts=accounts)
+    assert saved.account("Checking").working_balance() == total
+    assert saved.account("Savings").working_balance() == 15
+    assert saved.account("Checking").cleared_balance() == saved.account("Savings").cleared_balance() == 0
+
+
+@pytest.fixture
+def matched_import():
+    entry = {"accountId": "a", "entityType": "transaction", "date": "2026-12-22",
+             "amount": -12.35, "cleared": "Uncleared", "accepted": True}
+    imported = {"source": "Imported", "FITID": "import-1", "cleared": "Cleared", "accepted": False}
+    nested = {
+        "entityType": "matchedTransaction", "parentTransactionIdIfMatched": "Transaction/import-1",
+        "accountId": "a", "amount": -12.35,
+    }
+    matched = {
+        **entry, **imported, "entityId": "Transaction/import-1",
+        "matchedTransactions": [
+            {**nested, **imported, "entityId": "bank", "date": "2026-12-23"},
+            {**nested, "entityId": "manual", "date": entry["date"], "cleared": "Uncleared", "accepted": True},
+        ],
+    }
+    return [{**entry, "isTombstone": True}, matched]
+
+
+def test_import_matches_manual_transaction_on_original_date(budget, matched_import):
+    account = _open_budget(budget, matched_import).account("Checking")
+    assert len(list(account.transactions())) == 1
+    assert account.working_balance(through=date(2026, 12, 21)) == 0
+    assert account.working_balance(through=date(2026, 12, 22)) == Decimal("-12.35")
+    assert account.cleared_balance(through=date(2026, 12, 22)) == Decimal("-12.35")
+    assert account.working_balance() == Decimal("-12.35")
+
+
+@pytest.mark.parametrize("changes", [
+    {"amount": -15}, {"amount": "invalid"}, {"accountId": "b"}, {"entityId": "manual"},
+    {"entityId": None}, {"entityType": "transaction"}, {"isTombstone": True},
+    {"parentTransactionIdIfMatched": "other"}, {"date": "invalid"}, {"cleared": None},
+    {"source": "Manual"},
+])
+def test_balance_rejects_malformed_match(budget, matched_import, changes):
+    matched_import[1]["matchedTransactions"][0].update(changes)
+    account = _open_budget(budget, matched_import).account("Checking")
+    with pytest.raises(ValueError, match="invalid matchedTransactions"):
+        account.working_balance()
+
+
+@pytest.mark.parametrize(("parent_id", "matches"), [
+    ("parent", {}), ("parent", [None]), ("parent", [None, None]), (None, [{}, {}]),
+])
+def test_balance_rejects_invalid_match_list(budget, parent_id, matches):
+    entry = {
+        "accountId": "a", "entityId": parent_id, "entityType": "transaction",
+        "date": "2026-12-22", "cleared": "Cleared", "amount": -12.35, "matchedTransactions": matches,
+    }
+    account = _open_budget(budget, [entry]).account("Checking")
+    with pytest.raises(ValueError, match="invalid matchedTransactions"):
+        account.cleared_balance()
+
+
 @pytest.mark.parametrize(("fields", "reason"), [
     ({"subTransactions": [{"amount": 5}]}, "split amounts do not sum"),
     ({"subTransactions": {}}, "invalid subTransactions"),
     ({"subTransactions": [None]}, "invalid split entry"),
     ({"subTransactions": [{"amount": "10"}]}, "invalid split amount"),
-    ({"matchedTransactions": [{}]}, "matchedTransactions present"),
+    ({"matchedTransactions": [{}]}, "invalid matchedTransactions"),
     ({"entityType": "unknown"}, "unexpected entityType"),
 ])
 def test_balance_error_identifies_posted_entry_and_reason(budget, fields, reason):

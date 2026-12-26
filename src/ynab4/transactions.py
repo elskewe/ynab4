@@ -66,11 +66,7 @@ class Transaction:
                 date=None, amount=None, payee=payee, fitid=fitid, is_deleted=deleted, is_cleared=None
             )
 
-        try:
-            day = datetime.date.fromisoformat(record["date"])
-        except (KeyError, TypeError, ValueError) as exc:
-            raise ValueError("Invalid YNAB transaction date.") from exc
-
+        day = _date(record)
         amount = _amount(record)
 
         status = record.get("cleared")
@@ -83,8 +79,15 @@ class Transaction:
             fitid=fitid,
             is_deleted=deleted,
             is_cleared=None if status is None else status != "Uncleared",
-            balance_issue=_balance_issue(record, amount),
+            balance_issue=_balance_issue(record, amount, day),
         )
+
+
+def _date(record: dict) -> datetime.date:
+    try:
+        return datetime.date.fromisoformat(record["date"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("Invalid YNAB transaction date.") from exc
 
 
 def _amount(record: dict) -> Decimal:
@@ -97,13 +100,18 @@ def _amount(record: dict) -> Decimal:
     return amount
 
 
-def _balance_issue(record: dict, amount: Decimal) -> str | None:
+def _balance_issue(record: dict, amount: Decimal, day: datetime.date) -> str | None:
     """Check that the parent amount represents the whole entry without double counting."""
     if record.get("entityType") != "transaction":
         return f"unexpected entityType {record.get('entityType')!r}"
-    if record.get("matchedTransactions"):
-        return "matchedTransactions present"
-    parts = record.get("subTransactions")
+    matches = record.get("matchedTransactions")
+    if matches is not None and matches != []:
+        if not _valid_match(record, matches, amount, day):
+            return "invalid matchedTransactions"
+    return _split_issue(record.get("subTransactions"), amount)
+
+
+def _split_issue(parts: object, amount: Decimal) -> str | None:
     if parts is None or parts == []:
         return None
     if not isinstance(parts, list):
@@ -121,3 +129,36 @@ def _balance_issue(record: dict, amount: Decimal) -> str | None:
     if total != amount:
         return "split amounts do not sum to the parent amount"
     return None
+
+
+def _valid_match(parent: dict, matches: object, amount: Decimal, day: datetime.date) -> bool:
+    """Verify an imported entry matched to a manual entry before counting the parent once."""
+    if not isinstance(matches, list) or len(matches) != 2:
+        return False
+    first, second = matches
+    try:
+        parent_id = entity_id(parent, "transaction")
+        first_date = _matched_date(first, parent_id, parent.get("accountId"), amount)
+        second_date = _matched_date(second, parent_id, parent.get("accountId"), amount)
+    except ValueError:
+        return False
+    if first["entityId"] == second["entityId"]:
+        return False
+    imported = (first.get("source") == "Imported", second.get("source") == "Imported")
+    return imported.count(True) == 1 and day in (first_date, second_date)
+
+
+def _matched_date(match: object, parent_id: str, account_id: object, amount: Decimal) -> datetime.date:
+    """Validate one matched record and return its date for comparison with the parent."""
+    if not isinstance(match, dict) or match.get("entityType") != "matchedTransaction":
+        raise ValueError("Invalid matched transaction.")
+    if match.get("isTombstone", False) is not False:
+        raise ValueError("Deleted matched transaction.")
+    if match.get("parentTransactionIdIfMatched") != parent_id or match.get("accountId") != account_id:
+        raise ValueError("Matched transaction belongs to a different parent or account.")
+    entity_id(match, "matched transaction")
+    if _amount(match) != amount:
+        raise ValueError("Matched amount differs from the parent amount.")
+    if match.get("cleared") not in ("Uncleared", "Cleared", "Reconciled"):
+        raise ValueError("Invalid matched transaction clearing status.")
+    return _date(match)

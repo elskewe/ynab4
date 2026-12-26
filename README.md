@@ -67,7 +67,8 @@ This raises `ValueError` if a cleared or reconciled entry is dated January 1 or 
 By default, the calculation ignores entries after the cutoff.
 The option requires `through` and ignores later uncleared entries.
 The calculation requires whole cents and counts verified splits once.
-Matched transactions and inconsistent splits raise `ValueError`.
+When YNAB matches an imported entry to a manual entry, the balance counts the parent once using its date, amount and clearing status.
+Unsupported matches and inconsistent splits raise `ValueError`.
 
 ## Reading while YNAB is open
 
