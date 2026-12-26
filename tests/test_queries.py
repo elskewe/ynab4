@@ -34,6 +34,19 @@ def test_transaction_totals(query_budget):
         saved.transaction_totals(group_by="date")
 
 
+def test_transaction_account_scope(query_budget):
+    saved = Budget.open(query_budget)
+    assert saved.transaction_totals(account_scope="on_budget", group_by="account") == [
+        TransactionTotal("Checking", 3, Decimal("-24.35")),
+    ]
+    assert saved.transaction_totals(account_scope="off_budget", group_by="account") == [
+        TransactionTotal("Tracking", 1, -100),
+    ]
+    assert saved.transaction_totals(account="Tracking", account_scope="on_budget") == [TransactionTotal(None)]
+    with pytest.raises(ValueError, match="Unknown account scope"):
+        saved.transaction_totals(account_scope="invalid")
+
+
 def test_duplicate_category_names(query_budget):
     snapshot = query_budget / "data/device/Budget.yfull"
     data = json.loads(snapshot.read_text())

@@ -20,6 +20,7 @@ class AccountInfo:
 @dataclass(frozen=True)
 class AccountBalance:
     account: str
+    on_budget: bool | None
     cleared: Decimal
     working: Decimal
 
@@ -57,15 +58,20 @@ def create_server(path: str | Path):
         start: date | None = None,
         end: date | None = None,
         group_by: Literal["account", "category", "payee"] | None = None,
+        account_scope: Literal["all", "on_budget", "off_budget"] = "all",
     ) -> list[TransactionTotal]:
         """Count posted transactions and sum signed amounts. Use exact names and inclusive YYYY-MM-DD dates.
         Call list_accounts to discover account names.
+        The default account_scope "all" includes off-budget accounts.
+        Use "on_budget" to match monthly_budget, including accounts with a missing flag.
+        Use "off_budget" for accounts explicitly marked off-budget.
         Group by account, category or payee, or omit grouping for one total.
         Filter by a unique category name or a category ID from monthly_budget.
         Category groups use IDs and count only matching parts of splits.
         """
         return Budget.open(path).transaction_totals(
-            account=account, category=category, payee=payee, start=start, end=end, group_by=group_by
+            account=account, category=category, payee=payee, start=start, end=end,
+            group_by=group_by, account_scope=account_scope,
         )
 
     @server.tool(annotations=read_only)
@@ -81,6 +87,7 @@ def create_server(path: str | Path):
         return [
             AccountBalance(
                 account=item.name,
+                on_budget=item.on_budget,
                 cleared=item.cleared_balance(through=through),
                 working=item.working_balance(through=through),
             )

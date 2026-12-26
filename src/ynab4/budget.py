@@ -64,6 +64,7 @@ class Budget:
         self, *, account: str | None = None, category: str | None = None, payee: str | None = None,
         start: date | None = None, end: date | None = None,
         group_by: Literal["account", "category", "payee"] | None = None,
+        account_scope: Literal["all", "on_budget", "off_budget"] = "all",
     ) -> list[TransactionTotal]:
         """Sum posted entries over an inclusive date range, counting each parent once per group."""
         if group_by not in (None, "account", "category", "payee"):
@@ -74,7 +75,7 @@ class Budget:
         totals: dict[str | None, TransactionTotal] = {}
         if group_by is None:
             totals[None] = self._category_total(None, category)
-        for current, entry in self._matching_transactions(account, payee, start, end):
+        for current, entry in self._matching_transactions(account, payee, start, end, account_scope):
             amounts = _group_amounts(entry, current, category, group_by)
             for group, amount in amounts.items():
                 if group not in totals:
@@ -97,12 +98,19 @@ class Budget:
 
     def _matching_transactions(
         self, account: str | None, payee: str | None, start: date | None, end: date | None,
+        account_scope: Literal["all", "on_budget", "off_budget"],
     ) -> Iterator[tuple[Account, Transaction]]:
+        if account_scope not in ("all", "on_budget", "off_budget"):
+            raise ValueError("Unknown account scope.")
         if start and end and start > end:
             raise ValueError("Start date must be on or before end date.")
         accounts = self.accounts if account is None else (self.account(account),)
         selected_payee = self.payee(payee) if payee is not None else None
         for current in accounts:
+            if account_scope == "on_budget" and current.on_budget is False:
+                continue
+            if account_scope == "off_budget" and current.on_budget is not False:
+                continue
             for entry in current.transactions(payee=selected_payee):
                 if entry.date is None:
                     raise ValueError("Incomplete YNAB transaction.")

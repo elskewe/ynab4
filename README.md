@@ -70,6 +70,10 @@ for row in budget.monthly_budget(date(2026, 12, 1)):
 
 `transaction_totals()` returns a list of `TransactionTotal` rows for posted entries.
 All filters are optional. Use exact names for `account`, `category` and `payee`, or pass a category ID.
+The default `account_scope="all"` includes on-budget and off-budget accounts.
+Use `account_scope="on_budget"` to match the accounts used by `monthly_budget()`, including accounts with a missing budget flag.
+Use `account_scope="off_budget"` for accounts explicitly marked off-budget.
+When combined with `account`, both filters must match.
 If multiple categories share a name, use the ID from `monthly_budget()`.
 Ambiguous names raise `ValueError`.
 Category groups use IDs, so categories with the same name have separate totals.
@@ -134,8 +138,8 @@ Each call reads the latest consistent saved snapshot. The server only reads budg
 | Tool | Inputs | Result |
 | --- | --- | --- |
 | `list_accounts` | None | Active account names, IDs, budget status and visibility, including hidden accounts |
-| `transactions` | Optional `account`, `category`, `payee`, `start`, `end`, `group_by` | Posted transaction counts and signed totals, optionally grouped by account, category or payee |
-| `account_balances` | Optional `account` and `through` | Cleared and working balances for one or all active accounts |
+| `transactions` | Optional `account`, `account_scope`, `category`, `payee`, `start`, `end`, `group_by` | Posted transaction counts and signed totals, optionally grouped by account, category or payee |
+| `account_balances` | Optional `account` and `through` | Budget status, cleared and working balances for one or all active accounts |
 | `monthly_budget` | Required `month` in `YYYY-MM` format | Budgeted, activity and available amounts per spending category |
 
 Call `list_accounts` to discover the exact names to use in the `account` filter.

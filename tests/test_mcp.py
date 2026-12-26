@@ -95,12 +95,15 @@ def test_stdio_queries(query_budget, use_env, executable):
                 {"group": "Food", "count": 2, "amount": "-9.25", "category_id": "food", "master_category": "Everyday"},
                 {"group": "Books", "count": 1, "amount": "-5.1", "category_id": "books", "master_category": "Everyday"},
             ]
+            for scope, amount in [("all", "-109.25"), ("on_budget", "-9.25"), ("off_budget", "-100")]:
+                rows = await query("transactions", category="Food", start="2026-12-01", account_scope=scope)
+                assert rows[0]["amount"] == amount
             assert await query("account_balances", through="2026-12-01") == [
-                {"account": "Checking", "cleared": "-22.35", "working": "-22.35"},
-                {"account": "Tracking", "cleared": "-100", "working": "-100"},
+                {"account": "Checking", "on_budget": None, "cleared": "-22.35", "working": "-22.35"},
+                {"account": "Tracking", "on_budget": False, "cleared": "-100", "working": "-100"},
             ]
             assert await query("account_balances", account="Checking") == [
-                {"account": "Checking", "cleared": "-22.35", "working": "-24.35"},
+                {"account": "Checking", "on_budget": None, "cleared": "-22.35", "working": "-24.35"},
             ]
             assert await query("monthly_budget", month="2026-12") == [
                 {
