@@ -54,6 +54,9 @@ def create_server(path: str | Path):
             tools = await super().list_tools()
             for tool in tools:
                 tool.inputSchema["additionalProperties"] = False
+                properties = tool.inputSchema["properties"]
+                for key in text_filters.intersection(properties):
+                    properties[key]["type"] = ["string", "null"]
             return tools
 
         async def call_tool(self, name, arguments):

@@ -55,6 +55,7 @@ def test_unrelated_import_error_propagates(budget, monkeypatch):
 @pytest.mark.parametrize("use_env", [False, True])
 def test_stdio_queries(query_budget, use_env, executable):
     pytest.importorskip("mcp")
+    from jsonschema import validate
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
@@ -89,6 +90,11 @@ def test_stdio_queries(query_budget, use_env, executable):
             assert all(tool.inputSchema["additionalProperties"] is False for tool in tools)
             assert (await session.call_tool("unknown_tool", {})).isError
             for tool in tools:
+                properties = tool.inputSchema["properties"]
+                for key in ("account", "account_id", "payee", "payee_id", "category", "search"):
+                    if key in properties:
+                        validate(None, properties[key])
+                        validate("null", properties[key])
                 error = await session.call_tool(tool.name, {"unexpected": True})
                 assert error.isError and "unexpected" in error.content[0].text
 
