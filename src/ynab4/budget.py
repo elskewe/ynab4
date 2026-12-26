@@ -160,6 +160,7 @@ class Budget:
         start: date | None = None, end: date | None = None,
         group_by: Literal["account", "category", "payee"] | None = None,
         account_scope: Literal["all", "on_budget", "off_budget"] = "all",
+        cleared: bool | None = None,
         order: Literal["snapshot", "amount_asc", "amount_desc", "count_desc"] = "snapshot",
         limit: int | None = None, offset: int = 0,
     ) -> TransactionTotalPage:
@@ -180,6 +181,7 @@ class Budget:
             totals[None] = self._category_total(None, category)
         matches = self._matching_transactions(
             account, payee, start, end, account_scope, category, account_id=account_id, payee_id=payee_id,
+            cleared=cleared,
         )
         for match in matches:
             entity = None
@@ -219,6 +221,7 @@ class Budget:
         account_id: str | None = None, payee_id: str | None = None,
         start: date | None = None, end: date | None = None,
         account_scope: Literal["all", "on_budget", "off_budget"] = "all",
+        cleared: bool | None = None,
         order: Literal["newest", "oldest"] = "newest", limit: int = 50, offset: int = 0,
         scheduled: bool = False,
     ) -> TransactionPage:
@@ -230,7 +233,7 @@ class Budget:
         category = self._resolve_category(category, names, scheduled=scheduled)
         matches = self._matching_transactions(
             account, payee, start, end, account_scope, category, account_id=account_id, payee_id=payee_id,
-            scheduled=scheduled,
+            scheduled=scheduled, cleared=cleared,
         )
         select = nlargest if order == "newest" else nsmallest
         # Stable ordering keeps same-day entries in snapshot order across pages.
@@ -295,8 +298,13 @@ class Budget:
     def _matching_transactions(
         self, account: str | None, payee: str | None, start: date | None, end: date | None,
         account_scope: Literal["all", "on_budget", "off_budget"],
-        category: str | None, *, account_id: str | None, payee_id: str | None, scheduled: bool = False,
+        category: str | None, *, account_id: str | None, payee_id: str | None,
+        cleared: bool | None, scheduled: bool = False,
     ) -> Iterator[_TransactionMatch]:
+        if cleared is not None and not isinstance(cleared, bool):
+            raise ValueError("Cleared must be a boolean or None.")
+        if scheduled and cleared is not None:
+            raise ValueError("Clearing status applies only to posted transactions.")
         if account_scope not in ("all", "on_budget", "off_budget"):
             raise ValueError("Unknown account scope.")
         if start and end and start > end:
@@ -317,6 +325,8 @@ class Budget:
                 if entry.date is None:
                     raise ValueError("Incomplete YNAB transaction.")
                 if (start and entry.date < start) or (end and entry.date > end):
+                    continue
+                if cleared is not None and entry.is_cleared is not cleared:
                     continue
                 allocations = defaultdict(Decimal)
                 for part in entry._parts():

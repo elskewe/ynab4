@@ -70,6 +70,8 @@ def create_server(path: str | Path):
                             not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value)
                         ):
                             raise ValueError(f"{key} must be a YYYY-MM-DD date or null.")
+                    if arguments.get("cleared") is not None and not isinstance(arguments["cleared"], bool):
+                        raise ValueError("cleared must be true, false or null.")
                     arguments = {
                         key: value for key, value in arguments.items()
                         if key not in text_filters or value is not None
@@ -139,6 +141,7 @@ def create_server(path: str | Path):
         end: date | None = None,
         group_by: Literal["account", "category", "payee"] | None = None,
         account_scope: Literal["all", "on_budget", "off_budget"] = "all",
+        cleared: bool | None = None,
         order: Literal["snapshot", "amount_asc", "amount_desc", "count_desc"] = "snapshot",
         limit: Annotated[int, Field(ge=1, le=200, strict=True)] = 50,
         offset: Annotated[int, Field(ge=0, strict=True)] = 0,
@@ -149,6 +152,8 @@ def create_server(path: str | Path):
         The default account_scope "all" includes off-budget accounts.
         Use "on_budget" to match monthly_budget, including accounts with a missing flag.
         Use "off_budget" for accounts explicitly marked off-budget.
+        Set cleared to true for cleared and reconciled entries or false for uncleared entries.
+        Both filters exclude entries with missing status. Omit cleared to include all statuses.
         Group by account, category or payee, or omit grouping for one total.
         For groups, order by first appearance (snapshot), signed amount (amount_asc for most negative
         first, amount_desc for highest first), or transaction count (count_desc for busiest first).
@@ -161,7 +166,7 @@ def create_server(path: str | Path):
         rows = Budget.open(path).transaction_totals(
             account=account, category=category, payee=payee, start=start, end=end,
             account_id=account_id, payee_id=payee_id,
-            group_by=group_by, account_scope=account_scope, order=order, limit=limit, offset=offset,
+            group_by=group_by, account_scope=account_scope, cleared=cleared, order=order, limit=limit, offset=offset,
         )
         return TotalListing(result=rows, next_offset=rows.next_offset)
 
@@ -175,6 +180,7 @@ def create_server(path: str | Path):
         start: date | None = None,
         end: date | None = None,
         account_scope: Literal["all", "on_budget", "off_budget"] = "all",
+        cleared: bool | None = None,
         order: Literal["newest", "oldest"] = "newest",
         limit: Annotated[int, Field(ge=1, le=200, strict=True)] = 50,
         offset: Annotated[int, Field(ge=0, strict=True)] = 0,
@@ -183,6 +189,8 @@ def create_server(path: str | Path):
         Call list_accounts, list_categories and list_payees to discover filters.
         Use account_id or account, and payee_id or payee. Use IDs for duplicate names.
         Use a unique category name or ID and inclusive YYYY-MM-DD dates.
+        Set cleared to false for uncleared entries or true for cleared and reconciled entries.
+        Omit cleared to include all statuses, including missing status.
         For removed categories, use the category_id from transactions grouped by category.
         The default account_scope includes off-budget accounts. Limit results to 1-200 rows (default 50).
         Rows are in result. Pass next_offset as offset with the same filters and order to continue.
@@ -194,7 +202,7 @@ def create_server(path: str | Path):
         rows = Budget.open(path).list_transactions(
             account=account, category=category, payee=payee, start=start, end=end,
             account_id=account_id, payee_id=payee_id,
-            account_scope=account_scope, order=order, limit=limit, offset=offset,
+            account_scope=account_scope, cleared=cleared, order=order, limit=limit, offset=offset,
         )
         return TransactionListing(result=rows, next_offset=rows.next_offset)
 

@@ -59,6 +59,29 @@ def test_transaction_totals(query_budget):
         saved.transaction_totals(group_by="date")
 
 
+def test_clearing_status_filters(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["transactions"][0]["cleared"] = "Reconciled"
+    del data["transactions"][3]["cleared"]
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(query_budget)
+    assert saved.transaction_totals()[0].count == 4
+    assert saved.transaction_totals(cleared=True) == [TransactionTotal(None, 2, Decimal("-22.35"))]
+    assert saved.transaction_totals(cleared=False) == [TransactionTotal(None, 1, -2)]
+    assert saved.transaction_totals(cleared=False, group_by="account") == [
+        TransactionTotal("Checking", 1, -2, account_id="a"),
+    ]
+    assert [row.amount for row in saved.list_transactions(cleared=True, category="food")] == [
+        Decimal("-7.25"), Decimal("-10"),
+    ]
+    assert [row.amount for row in saved.list_transactions(cleared=False)] == [Decimal("-2")]
+    with pytest.raises(ValueError, match="boolean"):
+        saved.transaction_totals(cleared=0)
+    with pytest.raises(ValueError, match="posted"):
+        saved.list_transactions(scheduled=True, cleared=False)
+
+
 def test_grouped_totals_keep_ties_in_snapshot_order(budget):
     snapshot = budget / "data/device/Budget.yfull"
     data = json.loads(snapshot.read_text())

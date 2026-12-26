@@ -61,6 +61,9 @@ The default `account_scope="all"` includes on-budget and off-budget accounts.
 Use `account_scope="on_budget"` to match the accounts used by `monthly_budget()`, including accounts with a missing budget flag.
 Use `account_scope="off_budget"` for accounts explicitly marked off-budget.
 When combined with `account`, both filters must match.
+For posted transactions, use `cleared=True` to select cleared and reconciled entries or `cleared=False` to select uncleared entries.
+Both filters exclude entries with missing clearing status.
+Omit `cleared` or pass `None` to include all statuses.
 If multiple categories share a name, use the ID from `list_categories()` or `monthly_budget()`.
 Ambiguous names raise `ValueError`.
 Category groups use IDs, so categories with the same name have separate totals.
@@ -97,7 +100,7 @@ A split can have multiple targets even when the parent has none.
 For example, filtering a 12.35 purchase split between 7.25 for food and 5.10 for books by food returns `amount=-7.25` and `transaction_amount=-12.35`.
 
 Use `budget.list_transactions(scheduled=True, order="oldest")` to list saved schedules in date order.
-The same filters and pagination apply. Each schedule appears once on its saved date.
+The same pagination and filters apply except for `cleared`, which is only available for posted entries. Each schedule appears once on its saved date.
 The `frequency` field holds the saved recurrence label when available. It is `None` for posted transactions.
 
 `Budget.categories` maps active spending category IDs to names.

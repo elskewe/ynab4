@@ -119,6 +119,17 @@ def test_stdio_queries(query_budget, use_env, executable):
             assert (await query("transactions", payee="null"))[0]["count"] == 0
             assert await query("transactions", payee=None) == await query("transactions")
             assert await query("transactions", start=None, end=None) == await query("transactions")
+            for name in ("transactions", "list_transactions"):
+                assert await query(name, cleared=None) == await query(name)
+                for invalid in ("null", "false", 0):
+                    assert (await session.call_tool(name, {"cleared": invalid})).isError
+            assert (await session.call_tool("list_scheduled_transactions", {"cleared": False})).isError
+            for cleared, amount, count in [(True, "-22.35", 2), (False, "-2", 1)]:
+                filters = {"account_id": "a", "cleared": cleared}
+                total = (await query("transactions", **filters))[0]
+                assert (total["amount"], total["count"]) == (amount, count)
+                rows = await query("list_transactions", **filters)
+                assert len(rows) == count and all(row["is_cleared"] is cleared for row in rows)
             assert await query("account_balances", through=None) == await query("account_balances")
             for name, filters in [
                 ("transactions", {"start": "null"}),
