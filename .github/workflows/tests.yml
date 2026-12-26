@@ -53,8 +53,9 @@ jobs:
           python-version: "3.11"
       - name: Measure statement and branch coverage
         run: |
-          uv run --locked --with coverage python -m coverage run --branch --source=ynab4 -m pytest
-          uv run --locked --with coverage python -m coverage xml
+          uv run --locked --extra mcp python -m coverage run -m pytest
+          uv run --no-sync python -m coverage combine
+          uv run --no-sync python -m coverage xml
       - uses: codecov/codecov-action@v7
         with:
           use_oidc: true

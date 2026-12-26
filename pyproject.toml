@@ -19,7 +19,13 @@ ynab4-mcp = "ynab4.mcp.cli:main"
 Repository = "https://github.com/elskewe/ynab4"
 
 [dependency-groups]
-dev = ["pytest>=7.4"]
+dev = ["coverage>=7.10", "pytest>=7.4"]
+
+[tool.coverage.run]
+branch = true
+source = ["ynab4"]
+patch = ["subprocess"]
+parallel = true
 
 [build-system]
 requires = ["uv_build>=0.13.8,<0.14.0"]
