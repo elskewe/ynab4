@@ -109,7 +109,8 @@ def create_server(path: str | Path):
     @server.tool(annotations=read_only)
     def list_categories() -> list[CategoryInfo]:
         """List active spending categories and special transaction filters without a date range.
-        Use category_id when available, especially for duplicate names. Otherwise use the category label.
+        Pass category_id as category in transaction queries, especially for duplicate names.
+        Special filters such as Transfer have their own IDs even when a spending category shares the name.
         """
         return Budget.open(path).list_categories()
 

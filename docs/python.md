@@ -102,7 +102,9 @@ The `frequency` field holds the saved recurrence label when available. It is `No
 
 `Budget.categories` maps active spending category IDs to names.
 `budget.list_categories()` returns `CategoryInfo` rows with category names, IDs and master category names, plus special transaction filters.
-Use the category label for special filters without an ID.
+Use `ynab4:transfer`, `ynab4:off-budget` or `ynab4:uncategorized` as the `category` filter when a spending category shares the same name.
+These IDs appear in category listings, totals and allocations.
+The corresponding `SpecialCategory` members also select these filters when names overlap.
 `monthly_budget()` returns one `CategoryBudget` per category for the calendar month containing the given date.
 Activity sums signed posted amounts from on-budget accounts. Available adds activity and budgeted amounts to the previous balance.
 Positive balances carry forward. Negative balances carry forward when YNAB marks overspending as `Confined`.

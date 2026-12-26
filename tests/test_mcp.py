@@ -261,5 +261,19 @@ def test_stdio_queries(query_budget, use_env, executable):
             assert (await session.call_tool("monthly_budget", {"month": "2026-13"})).isError
             assert (await session.call_tool("transactions", {"start": "2026-12-02", "end": "2026-12-01"})).isError
 
+            data["masterCategories"][0]["subCategories"][0]["name"] = "Transfer"
+            snapshot.write_text(json.dumps(data))
+            try:
+                categories = await query("list_categories")
+                ids = [row["category_id"] for row in categories if row["category"] == "Transfer"]
+                assert ids == ["food", "ynab4:transfer"]
+                assert (await session.call_tool("transactions", {"category": "Transfer"})).isError
+                assert (await query("transactions", category=ids[0]))[0]["count"] == 3
+                assert (await query("transactions", category=ids[1]))[0]["count"] == 0
+                scheduled = await query("list_scheduled_transactions", category=ids[1])
+                assert len(scheduled) == 1 and scheduled[0]["allocations"][0]["category_id"] == ids[1]
+            finally:
+                snapshot.write_bytes(before[snapshot])
+
     asyncio.run(asyncio.wait_for(check(), timeout=20))
     assert {p: p.read_bytes() for p in query_budget.rglob("*") if p.is_file()} == before

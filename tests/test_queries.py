@@ -169,8 +169,27 @@ def test_scheduled_transactions(query_budget):
 def test_discovered_categories_are_valid_filters(query_budget):
     saved = Budget.open(query_budget)
     for row in saved.list_categories():
-        category = row.category_id or row.category
+        category = row.category_id
+        assert category
         assert saved.transaction_totals(category=category)[0].count == len(saved.list_transactions(category=category))
+
+
+def test_special_category_name_collision(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["masterCategories"][0]["subCategories"][0]["name"] = "Transfer"
+    data["transactions"].append({**data["transactions"][0], "categoryId": None, "targetAccountId": "b"})
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(query_budget)
+    with pytest.raises(ValueError, match="Ambiguous YNAB category"):
+        saved.transaction_totals(category="Transfer")
+    groups = saved.transaction_totals(group_by="category")
+    assert [row.category_id for row in groups if row.group == "Transfer"] == ["food", "ynab4:transfer"]
+    assert saved.transaction_totals(category="food")[0].count == 4
+    transfers = saved.transaction_totals(category="ynab4:transfer")
+    assert transfers == [TransactionTotal(None, 1, -10, "ynab4:transfer")]
+    assert saved.transaction_totals(category=SpecialCategory.TRANSFER) == transfers
+    assert saved.list_transactions(category="ynab4:transfer")[0].allocations[0].category_id == "ynab4:transfer"
 
 
 def test_transaction_account_scope(query_budget):
@@ -304,10 +323,12 @@ def test_split_transfer_is_separate_from_uncategorized_spending(query_budget):
     saved = Budget.open(query_budget)
     assert saved.transaction_totals(group_by="category") == [
         TransactionTotal("Food", 1, -10, "food", "Everyday"),
-        TransactionTotal("Transfer", 3, 0),
-        TransactionTotal("Uncategorized", 1, -2),
+        TransactionTotal("Transfer", 3, 0, "ynab4:transfer"),
+        TransactionTotal("Uncategorized", 1, -2, "ynab4:uncategorized"),
     ]
-    assert saved.transaction_totals(account="Checking", category="Transfer") == [TransactionTotal(None, 1, -20)]
+    assert saved.transaction_totals(account="Checking", category="Transfer") == [
+        TransactionTotal(None, 1, -20, "ynab4:transfer"),
+    ]
     source = next(saved.account("Checking").transactions())
     assert [part.target_account_id for part in source.splits] == [None, "c", "b"]
     assert source.splits[1].is_transfer
@@ -317,7 +338,7 @@ def test_split_transfer_is_separate_from_uncategorized_spending(query_budget):
     assert len(rows) == 1 and rows[0].amount == -20 and rows[0].transaction_amount == -30
     assert [(part.target_account_id, part.amount) for part in rows[0].allocations] == [("c", -15), ("b", -5)]
     assert saved.list_transactions(account="Savings")[0].target_account_id == "a"
-    assert saved.transaction_totals(category="Uncategorized") == [TransactionTotal(None, 1, -2)]
+    assert saved.transaction_totals(category="Uncategorized") == [TransactionTotal(None, 1, -2, "ynab4:uncategorized")]
     assert saved.transaction_totals(category="food") == [TransactionTotal(None, 1, -10, "food", "Everyday")]
     assert saved.monthly_budget(date(2026, 12, 1))[0] == CategoryBudget("Food", 20, -10, 40, "food", "Everyday")
 
@@ -333,10 +354,12 @@ def test_off_budget_entries_without_categories_are_not_uncategorized(query_budge
     snapshot.write_text(json.dumps(data))
     saved = Budget.open(query_budget)
     assert saved.transaction_totals(group_by="category") == [
-        TransactionTotal("Uncategorized", 1, -2),
-        TransactionTotal("Off-budget", 1, 100),
+        TransactionTotal("Uncategorized", 1, -2, "ynab4:uncategorized"),
+        TransactionTotal("Off-budget", 1, 100, "ynab4:off-budget"),
     ]
-    assert saved.transaction_totals(category=SpecialCategory.OFF_BUDGET) == [TransactionTotal(None, 1, 100)]
+    assert saved.transaction_totals(category=SpecialCategory.OFF_BUDGET) == [
+        TransactionTotal(None, 1, 100, "ynab4:off-budget"),
+    ]
     assert saved.transaction_totals() == [TransactionTotal(None, 2, 98)]
 
 

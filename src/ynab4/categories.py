@@ -18,10 +18,15 @@ class SpecialCategory(StrEnum):
     UNCATEGORIZED = "Uncategorized"
 
 
-INCOME_CATEGORIES = {
-    "Category/__ImmediateIncome__": SpecialCategory.CURRENT_INCOME,
-    "Category/__DeferredIncome__": SpecialCategory.DEFERRED_INCOME,
+# Income uses the IDs stored by YNAB. The other filters describe entries without a category ID.
+SPECIAL_CATEGORY_IDS = {
+    SpecialCategory.CURRENT_INCOME: "Category/__ImmediateIncome__",
+    SpecialCategory.DEFERRED_INCOME: "Category/__DeferredIncome__",
+    SpecialCategory.TRANSFER: "ynab4:transfer",
+    SpecialCategory.OFF_BUDGET: "ynab4:off-budget",
+    SpecialCategory.UNCATEGORIZED: "ynab4:uncategorized",
 }
+SPECIAL_CATEGORIES = {key: label for label, key in SPECIAL_CATEGORY_IDS.items()}
 
 
 @dataclass(frozen=True)

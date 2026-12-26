@@ -12,7 +12,7 @@ from typing import Literal, Self, TypeVar
 from ynab4._records import active_records, records
 from ynab4.accounts import Account
 from ynab4.categories import (
-    INCOME_CATEGORIES, Category, CategoryBudget, CategoryInfo, SpecialCategory, read_categories,
+    SPECIAL_CATEGORIES, SPECIAL_CATEGORY_IDS, Category, CategoryBudget, CategoryInfo, SpecialCategory, read_categories,
 )
 from ynab4.snapshot import read_snapshot
 from ynab4.transactions import Payee, Split, Transaction
@@ -128,8 +128,7 @@ class Budget:
             CategoryInfo(item.name, item.id, item.master_category)
             for item in self._categories.values()
         ]
-        categories.extend(CategoryInfo(label, key) for key, label in INCOME_CATEGORIES.items())
-        categories.extend(CategoryInfo(label) for label in SpecialCategory if label not in INCOME_CATEGORIES.values())
+        categories.extend(CategoryInfo(label, key) for key, label in SPECIAL_CATEGORIES.items())
         return categories
 
     def __repr__(self) -> str:
@@ -173,7 +172,7 @@ class Budget:
         if group_by is None and offset:
             raise ValueError("An offset requires group_by.")
         end_index = _page_end(offset, limit) if limit is not None else None
-        names = self.categories | INCOME_CATEGORIES
+        names = self.categories | SPECIAL_CATEGORIES
         category = self._resolve_category(category, names)
 
         totals: dict[str | None, TransactionTotal] = {}
@@ -227,7 +226,7 @@ class Budget:
         end_index = _page_end(offset, limit)
         if order not in ("newest", "oldest"):
             raise ValueError("Unknown transaction order.")
-        names = self.categories | INCOME_CATEGORIES
+        names = self.categories | SPECIAL_CATEGORIES
         category = self._resolve_category(category, names, scheduled=scheduled)
         matches = self._matching_transactions(
             account, payee, start, end, account_scope, category, account_id=account_id, payee_id=payee_id,
@@ -255,7 +254,7 @@ class Budget:
                 allocations=[
                     CategoryAllocation(
                         category=names.get(key.category, key.category),
-                        category_id=None if isinstance(key.category, SpecialCategory) else key.category,
+                        category_id=key.category,
                         target_account_id=key.target_account_id,
                         amount=amount,
                     )
@@ -266,6 +265,8 @@ class Budget:
 
     def _resolve_category(self, value: str | None, names: dict[str, str], *, scheduled: bool = False) -> str | None:
         """Resolve active and historical IDs before looking up display names."""
+        if isinstance(value, SpecialCategory):
+            return SPECIAL_CATEGORY_IDS[value]
         if value is None or value in names:
             return value
         # Removed categories can still appear in entries and individual split parts.
@@ -277,8 +278,6 @@ class Budget:
         ):
             return value
         matches = [key for key, label in names.items() if label == value]
-        if value in (SpecialCategory.TRANSFER, SpecialCategory.OFF_BUDGET, SpecialCategory.UNCATEGORIZED):
-            matches.append(SpecialCategory(value))
         if not matches:
             raise ValueError(f"Unknown YNAB category {value!r}.")
         if len(matches) > 1:
@@ -286,7 +285,7 @@ class Budget:
         return matches[0]
 
     def _category_total(self, label: str | None, key: str | None) -> TransactionTotal:
-        if key is None or isinstance(key, SpecialCategory):
+        if key is None:
             return TransactionTotal(label)
         category = self._categories.get(key)
         return TransactionTotal(
@@ -384,7 +383,7 @@ def _category_key(part: Split, account: Account) -> str:
     if part.category_id is not None:
         return part.category_id
     if part.is_transfer:
-        return SpecialCategory.TRANSFER
+        return SPECIAL_CATEGORY_IDS[SpecialCategory.TRANSFER]
     if account.on_budget is False:
-        return SpecialCategory.OFF_BUDGET
-    return SpecialCategory.UNCATEGORIZED
+        return SPECIAL_CATEGORY_IDS[SpecialCategory.OFF_BUDGET]
+    return SPECIAL_CATEGORY_IDS[SpecialCategory.UNCATEGORIZED]
