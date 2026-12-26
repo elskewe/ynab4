@@ -48,3 +48,5 @@ You can also set `YNAB4_BUDGET` in the server environment. The command-line argu
 ## Development
 
 Run `uv run --locked pytest` for the library tests or `uv run --locked --extra mcp pytest` to include MCP integration tests. Both use synthetic budgets. Build the package with `uv build`.
+
+See the [changelog](CHANGELOG.md) for release notes and the [release guide](docs/releasing.md) for PyPI setup and publishing.
