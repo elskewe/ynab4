@@ -69,7 +69,10 @@ def test_stdio_queries(query_budget, use_env, executable):
 
     async def check():
         async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
-            await session.initialize()
+            initialized = await session.initialize()
+            assert initialized.instructions
+            assert "list_transactions" in initialized.instructions
+            assert 'account_scope="on_budget"' in initialized.instructions
             tools = (await session.list_tools()).tools
             assert {tool.name for tool in tools} == {
                 "list_accounts", "list_categories", "list_payees", "transactions", "list_transactions",

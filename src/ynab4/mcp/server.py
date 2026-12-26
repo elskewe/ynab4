@@ -31,7 +31,16 @@ def create_server(path: str | Path):
     from mcp.types import ToolAnnotations
     from pydantic import Field
 
-    server = FastMCP("ynab4")
+    server = FastMCP(
+        "ynab4",
+        instructions=(
+            "Use list_accounts, list_categories and list_payees to find exact names and category IDs. "
+            "Use transactions for complete totals and list_transactions for individual entries. "
+            "Listings default to the 50 newest matches. "
+            'To compare spending with monthly_budget, use account_scope="on_budget" and the same month. '
+            "For filtered splits, amount covers the matching parts and transaction_amount covers the full entry."
+        ),
+    )
     read_only = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
 
     @server.tool(annotations=read_only)
