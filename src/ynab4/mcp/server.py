@@ -26,6 +26,12 @@ class AccountBalance:
     working: Decimal
 
 
+@dataclass(frozen=True)
+class TransactionListing:
+    result: list[TransactionRow]
+    next_offset: int | None
+
+
 def create_server(path: str | Path):
     # Defer optional imports so ynab4.mcp and ynab4-mcp --help work without the SDK.
     from mcp.server.fastmcp import FastMCP
@@ -131,20 +137,24 @@ def create_server(path: str | Path):
         account_scope: Literal["all", "on_budget", "off_budget"] = "all",
         order: Literal["newest", "oldest"] = "newest",
         limit: Annotated[int, Field(ge=1, le=200, strict=True)] = 50,
-    ) -> list[TransactionRow]:
+        offset: Annotated[int, Field(ge=0, strict=True)] = 0,
+    ) -> TransactionListing:
         """List posted transactions by date, newest first by default. Use the same filters as transactions.
         Call list_accounts, list_categories and list_payees to discover filters.
         Use account_id or account, and payee_id or payee. Use IDs for duplicate names.
         Use a unique category name or ID and inclusive YYYY-MM-DD dates.
         The default account_scope includes off-budget accounts. Limit results to 1-200 rows (default 50).
+        Rows are in result. Pass next_offset as offset with the same filters and order to continue.
+        A null next_offset means the last page. Each call reads a fresh snapshot.
         Each row represents one purchase or other entry. With a category filter, amount and allocations
         cover only matching split parts. transaction_amount is the full signed amount.
         """
-        return Budget.open(path).list_transactions(
+        rows = Budget.open(path).list_transactions(
             account=account, category=category, payee=payee, start=start, end=end,
             account_id=account_id, payee_id=payee_id,
-            account_scope=account_scope, order=order, limit=limit,
+            account_scope=account_scope, order=order, limit=limit, offset=offset,
         )
+        return TransactionListing(result=rows, next_offset=rows.next_offset)
 
     @server.tool(annotations=read_only)
     def account_balances(

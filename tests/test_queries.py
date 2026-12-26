@@ -60,6 +60,31 @@ def test_list_transactions(query_budget):
         saved.list_transactions(order="invalid")
 
 
+@pytest.mark.parametrize("order", ["newest", "oldest"])
+def test_transaction_pages_preserve_same_day_order(budget, order):
+    snapshot = budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    entry = data["transactions"][0]
+    data["transactions"] = [{**entry, "amount": amount} for amount in range(204)]
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(budget)
+    first = saved.list_transactions(limit=200, order=order)
+    assert isinstance(first, list)
+    assert first.next_offset == 200
+    last = saved.list_transactions(limit=4, offset=first.next_offset, order=order)
+    assert last.next_offset is None
+    assert [row.amount for row in first + last] == list(range(204))
+    assert saved.list_transactions(offset=200, order=order) == last
+    assert saved.list_transactions(offset=205) == []
+
+
+def test_transaction_page_rejects_invalid_offsets(query_budget):
+    saved = Budget.open(query_budget)
+    for offset in (-1, True, 1.5):
+        with pytest.raises(ValueError, match="Offset"):
+            saved.list_transactions(offset=offset)
+
+
 def test_discovered_categories_are_valid_filters(query_budget):
     saved = Budget.open(query_budget)
     for row in saved.list_categories():

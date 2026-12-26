@@ -2,7 +2,7 @@
 
 ## Public API
 
-Import `Budget`, `Account`, `Payee`, `Transaction`, `Split`, `TransactionRow`, `CategoryAllocation`, `TransactionTotal`, `CategoryInfo`, `CategoryBudget`, `SpecialCategory` and `ensure_ynab_closed` from `ynab4`.
+Import `Budget`, `Account`, `Payee`, `Transaction`, `Split`, `TransactionRow`, `TransactionPage`, `CategoryAllocation`, `TransactionTotal`, `CategoryInfo`, `CategoryBudget`, `SpecialCategory` and `ensure_ynab_closed` from `ynab4`.
 The supported API covers these exports and the methods and attributes documented here.
 Use `Budget.open()` to read a budget. The low-level `ynab4.snapshot.read_snapshot()` function and record factories are internal.
 
@@ -73,6 +73,9 @@ The `is_transfer` flag on a transaction or split identifies entries with a targe
 
 `budget.list_transactions()` uses the same filters as `transaction_totals()` and returns one `TransactionRow` per matching posted entry.
 The default is the 50 newest matches. Set `order="oldest"` for ascending dates and `limit` to an integer from 1 to 200.
+Set `offset` to the number of ordered matches to skip. The default is zero.
+The returned `TransactionPage` is a list of rows with a `next_offset` attribute.
+Pass `page.next_offset` as `offset` with the same filters and order until `next_offset` is `None`. Entries on the same day retain their snapshot order.
 Each row includes the date, account and payee names and IDs, clearing status and signed amounts.
 `transaction_amount` covers the entire entry.
 `amount` sums the matching parts, which `allocations` lists by category ID and name.

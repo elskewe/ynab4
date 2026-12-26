@@ -52,6 +52,12 @@ class TransactionRow:
     payee_id: str | None = None
 
 
+class TransactionPage(list[TransactionRow]):
+    """A list of matching transactions with the offset for the next page."""
+
+    next_offset: int | None = None
+
+
 @dataclass(frozen=True)
 class _TransactionMatch:
     account: Account
@@ -157,9 +163,11 @@ class Budget:
         account_id: str | None = None, payee_id: str | None = None,
         start: date | None = None, end: date | None = None,
         account_scope: Literal["all", "on_budget", "off_budget"] = "all",
-        order: Literal["newest", "oldest"] = "newest", limit: int = 50,
-    ) -> list[TransactionRow]:
-        """Return one row per matching posted transaction, ordered by date."""
+        order: Literal["newest", "oldest"] = "newest", limit: int = 50, offset: int = 0,
+    ) -> TransactionPage:
+        """Return matching rows and the next offset, or None at the end of the results."""
+        if type(offset) is not int or offset < 0:
+            raise ValueError("Offset must be a non-negative integer.")
         if type(limit) is not int or not 1 <= limit <= 200:
             raise ValueError("Limit must be an integer from 1 to 200.")
         if order not in ("newest", "oldest"):
@@ -170,8 +178,13 @@ class Budget:
             account, payee, start, end, account_scope, category, account_id=account_id, payee_id=payee_id,
         )
         select = nlargest if order == "newest" else nsmallest
-        rows = []
-        for match in select(limit, matches, key=lambda match: match.transaction.date):
+        # Stable ordering keeps same-day entries in snapshot order across pages.
+        end_index = offset + limit
+        selected = select(end_index + 1, matches, key=lambda match: match.transaction.date)
+        rows = TransactionPage()
+        if len(selected) > end_index:
+            rows.next_offset = end_index
+        for match in selected[offset:end_index]:
             entry = match.transaction
             rows.append(TransactionRow(
                 date=entry.date,

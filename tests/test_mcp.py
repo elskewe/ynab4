@@ -151,7 +151,17 @@ def test_stdio_queries(query_budget, use_env, executable):
                 assert (await session.call_tool(name, filters)).isError
             oldest = await query("list_transactions", limit=1, order="oldest")
             assert len(oldest) == 1 and oldest[0]["date"] == "2026-11-30"
+            first = await session.call_tool("list_transactions", {"account_id": "a", "limit": 2})
+            assert not first.isError
+            assert first.structuredContent["next_offset"] == 2
+            last = await session.call_tool("list_transactions", {"account_id": "a", "limit": 2, "offset": 2})
+            assert not last.isError
+            assert last.structuredContent["next_offset"] is None
+            assert first.structuredContent["result"] + last.structuredContent["result"] == await query(
+                "list_transactions", account_id="a"
+            )
             assert (await session.call_tool("list_transactions", {"limit": 201})).isError
+            assert (await session.call_tool("list_transactions", {"offset": -1})).isError
             for scope, amount in [("all", "-109.25"), ("on_budget", "-9.25"), ("off_budget", "-100")]:
                 rows = await query("transactions", category="Food", start="2026-12-01", account_scope=scope)
                 assert rows[0]["amount"] == amount
