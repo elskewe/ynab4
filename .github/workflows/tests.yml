@@ -2,8 +2,14 @@ name: Tests
 
 on:
   push:
+    branches:
+      - '**'
   pull_request:
   workflow_call:
+    inputs:
+      release-version:
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -21,6 +27,11 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python }}
+      - name: Test the version from the release tag
+        if: inputs.release-version
+        env:
+          VERSION: ${{ inputs.release-version }}
+        run: uv version "$VERSION" --no-sync
       - name: Test the source package without MCP
         run: uv run --locked pytest
       - run: uv build
@@ -44,7 +55,7 @@ jobs:
         run: uv run --no-project --isolated --with . --with pytest --with mcp==1.26.0 python -m pytest tests/test_mcp.py
 
   coverage:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref_type == 'branch'
     runs-on: ubuntu-latest
     permissions:
       contents: read

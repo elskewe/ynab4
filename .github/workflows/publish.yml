@@ -1,21 +1,56 @@
 name: Publish to PyPI
 
 on:
-  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+concurrency: pypi-release
 
 permissions:
   contents: read
 
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the release tag and notes
+        id: release
+        run: |
+          version=$(python .github/release_changelog.py "$GITHUB_REF_NAME" --check)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" || {
+            echo "Tag the current tip of main to publish."
+            exit 1
+          }
+
   tests:
+    needs: validate
     uses: ./.github/workflows/tests.yml
+    with:
+      release-version: ${{ needs.validate.outputs.version }}
 
   build:
+    needs: validate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
+      - name: Set the package version and update the lockfile
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: uv version "$VERSION" --no-sync
       - run: uv build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-metadata
+          path: |
+            pyproject.toml
+            uv.lock
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: distributions
@@ -35,17 +70,58 @@ jobs:
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
 
-  verify:
+  release-pr:
     needs: publish
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-metadata
+      - name: Open a pull request for the published version and notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="release/$GITHUB_REF_NAME"
+          existing=$(gh pr list --base main --head "$branch" --state all --json state,url \
+            --jq '.[] | select(.state != "CLOSED") | .url')
+          if [[ -n "$existing" ]]; then
+            echo "Release pull request already exists: $existing"
+            exit 0
+          fi
+
+          python .github/release_changelog.py "$GITHUB_REF_NAME"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Record release $GITHUB_REF_NAME" -- pyproject.toml uv.lock CHANGELOG.md
+          remote_branch=$(git ls-remote origin "refs/heads/$branch")
+          if [[ -n "$remote_branch" ]]; then
+            # A previous attempt may have pushed the branch before PR creation failed.
+            git fetch origin "refs/heads/$branch"
+            git diff --exit-code FETCH_HEAD HEAD
+          else
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+
+          printf 'PyPI accepted %s. This updates the package version, lockfile and changelog.\n' \
+            "$GITHUB_REF_NAME" > "$RUNNER_TEMP/release-pr.md"
+          gh pr create --base main --head "$branch" --title "Record release $GITHUB_REF_NAME" \
+            --body-file "$RUNNER_TEMP/release-pr.md"
+
+  verify:
+    needs: [validate, publish]
+    runs-on: ubuntu-latest
+    steps:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.11"
       - name: Install the published version from PyPI
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
         run: |
-          version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
           uv venv
-          uv pip install "ynab4==$version"
+          uv pip install "ynab4==$VERSION"
           .venv/bin/python -I -c 'from ynab4 import Budget'

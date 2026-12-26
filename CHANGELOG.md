@@ -1,0 +1,18 @@
+# Changelog
+
+This file records notable changes to ynab4.
+It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Read saved YNAB 4 budgets with `Budget.open()` on Python 3.11 or later. The library uses only the standard library and opens budgets read-only.
+- Look up accounts, categories and payees. Search payees by name and page through the results.
+- Review posted and scheduled transactions, including transfers and category splits. Filter posted entries by date, account, category, payee or clearing status.
+- Group transaction counts and totals by account, category or payee. Check monthly budgeted, spent and available amounts by category.
+- Calculate cleared and working balances as of a given date and check for later cleared entries during reconciliation.
+- Install `ynab4[mcp]` to query saved budgets through the `ynab4-mcp` stdio server. Each tool reads a fresh snapshot.
+
+[unreleased]: https://github.com/elskewe/ynab4/commits/main/
