@@ -30,10 +30,16 @@ def test_transaction_totals(query_budget):
     assert saved.transaction_totals(start=date(2027, 1, 1)) == [TransactionTotal(None)]
     with pytest.raises(ValueError, match="Start date"):
         saved.transaction_totals(start=date(2026, 12, 2), end=day)
+    with pytest.raises(ValueError, match="Unknown transaction grouping"):
+        saved.transaction_totals(group_by="date")
 
 
 def test_monthly_budget(query_budget):
     saved = Budget.open(query_budget)
+    assert saved.monthly_budget(date(2026, 11, 1)) == [
+        CategoryBudget("Food", 30, -10, 20),
+        CategoryBudget("Books", -5, 0, -5),
+    ]
     assert saved.monthly_budget(date(2026, 12, 15)) == [
         CategoryBudget("Food", 20, Decimal("-9.25"), Decimal("30.75")),
         CategoryBudget("Books", 10, Decimal("-5.10"), Decimal("-0.10")),
@@ -115,3 +121,54 @@ def test_off_budget_entries_without_categories_are_not_uncategorized(query_budge
     ]
     assert saved.transaction_totals(category=SpecialCategory.OFF_BUDGET) == [TransactionTotal(None, 1, 100)]
     assert saved.transaction_totals() == [TransactionTotal(None, 2, 98)]
+
+
+@pytest.mark.parametrize(("changes", "error"), [
+    ({"month": "invalid"}, "budget month"),
+    ({"monthlySubCategoryBudgets": [{"budgeted": 10}]}, "budget category ID"),
+    ({"monthlySubCategoryBudgets": [{"categoryId": "food", "budgeted": True}]}, "budgeted amount"),
+])
+def test_invalid_monthly_budget(query_budget, changes, error):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["monthlyBudgets"][0].update(changes)
+    snapshot.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match=error):
+        Budget.open(query_budget)
+
+
+def test_monthly_budget_ignores_removed_categories(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["masterCategories"].append({"type": "OUTFLOW", "subCategories": []})
+    data["monthlyBudgets"][0]["monthlySubCategoryBudgets"].append({"categoryId": "old", "budgeted": 10})
+    data["transactions"][0]["categoryId"] = "old"
+    snapshot.write_text(json.dumps(data))
+    assert Budget.open(query_budget).monthly_budget(date(2026, 11, 1)) == [
+        CategoryBudget("Food", 30, 0, 30),
+        CategoryBudget("Books", -5, 0, -5),
+    ]
+
+
+def test_queries_reject_incomplete_entries(budget):
+    snapshot = budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["transactions"] = [{"accountId": "a", "FITID": "import-1"}]
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(budget)
+    with pytest.raises(ValueError, match="Incomplete"):
+        saved.transaction_totals()
+    with pytest.raises(ValueError, match="Incomplete"):
+        saved.monthly_budget(date(2026, 12, 1))
+    with pytest.raises(ValueError, match="Incomplete"):
+        next(saved.account("Checking").transactions()).allocations()
+
+
+def test_queries_reject_inconsistent_splits(budget):
+    snapshot = budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["transactions"][0]["subTransactions"] = [{"amount": -1}]
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(budget)
+    with pytest.raises(ValueError, match="split amounts do not sum"):
+        saved.transaction_totals()

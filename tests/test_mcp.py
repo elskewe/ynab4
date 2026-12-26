@@ -3,10 +3,14 @@
 import asyncio
 import os
 import subprocess
+import sys
 import sysconfig
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
+
+from ynab4.mcp.cli import main
 
 
 @pytest.fixture
@@ -23,16 +27,43 @@ def test_missing_budget_path(executable, monkeypatch):
     assert not result.stdout
 
 
+def test_invalid_budget_path(executable, tmp_path):
+    result = subprocess.run([executable, tmp_path], capture_output=True, text=True, timeout=10)
+    assert result.returncode == 2
+    assert "Budget.ymeta" in result.stderr
+    assert not result.stdout
+
+
+def test_missing_sdk(budget, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["ynab4-mcp", str(budget)])
+    missing = ModuleNotFoundError(name="mcp")
+    with patch("ynab4.mcp.cli.create_server", side_effect=missing), pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    assert "ynab4[mcp]" in capsys.readouterr().err
+
+
+def test_unrelated_import_error_propagates(budget, monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["ynab4-mcp", str(budget)])
+    missing = ModuleNotFoundError(name="pydantic")
+    with patch("ynab4.mcp.cli.create_server", side_effect=missing), pytest.raises(ModuleNotFoundError) as exc:
+        main()
+    assert exc.value.name == "pydantic"
+
+
 @pytest.mark.parametrize("use_env", [False, True])
 def test_stdio_queries(query_budget, use_env, executable):
     pytest.importorskip("mcp")
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
+    # The SDK only inherits selected environment variables. Forward coverage.py's subprocess settings.
+    env = {key: value for key, value in os.environ.items() if key.startswith("COVERAGE_")}
+    env["YNAB4_BUDGET"] = str(query_budget) if use_env else "unused"
     params = StdioServerParameters(
         command=str(executable),
         args=[] if use_env else [str(query_budget)],
-        env={"YNAB4_BUDGET": str(query_budget) if use_env else "unused"},
+        env=env,
     )
     before = {p: p.read_bytes() for p in query_budget.rglob("*") if p.is_file()}
 
@@ -54,8 +85,10 @@ def test_stdio_queries(query_budget, use_env, executable):
             ) == [
                 {"group": None, "count": 1, "amount": "-7.25"},
             ]
-            assert await query("transactions", group_by="category", account="Checking") == [
-                {"group": "Food", "count": 3, "amount": "-19.25"},
+            assert await query(
+                "transactions", account="Checking", start="2026-12-01", end="2026-12-31", group_by="category"
+            ) == [
+                {"group": "Food", "count": 2, "amount": "-9.25"},
                 {"group": "Books", "count": 1, "amount": "-5.1"},
             ]
             assert await query("account_balances", through="2026-12-01") == [
