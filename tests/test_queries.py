@@ -20,12 +20,12 @@ def test_transaction_totals(query_budget):
         TransactionTotal("Books", 1, Decimal("-5.10"), "books", "Everyday"),
     ]
     assert saved.transaction_totals(group_by="account") == [
-        TransactionTotal("Checking", 3, Decimal("-24.35")),
-        TransactionTotal("Tracking", 1, Decimal("-100")),
+        TransactionTotal("Checking", 3, Decimal("-24.35"), account_id="a"),
+        TransactionTotal("Tracking", 1, Decimal("-100"), account_id="b"),
     ]
     assert saved.transaction_totals(group_by="payee") == [
         TransactionTotal(None, 3, Decimal("-112")),
-        TransactionTotal("Shop", 1, Decimal("-12.35")),
+        TransactionTotal("Shop", 1, Decimal("-12.35"), payee_id="p"),
     ]
     assert saved.transaction_totals(start=date(2027, 1, 1)) == [TransactionTotal(None)]
     with pytest.raises(ValueError, match="Start date"):
@@ -70,14 +70,40 @@ def test_discovered_categories_are_valid_filters(query_budget):
 def test_transaction_account_scope(query_budget):
     saved = Budget.open(query_budget)
     assert saved.transaction_totals(account_scope="on_budget", group_by="account") == [
-        TransactionTotal("Checking", 3, Decimal("-24.35")),
+        TransactionTotal("Checking", 3, Decimal("-24.35"), account_id="a"),
     ]
     assert saved.transaction_totals(account_scope="off_budget", group_by="account") == [
-        TransactionTotal("Tracking", 1, -100),
+        TransactionTotal("Tracking", 1, -100, account_id="b"),
     ]
     assert saved.transaction_totals(account="Tracking", account_scope="on_budget") == [TransactionTotal(None)]
     with pytest.raises(ValueError, match="Unknown account scope"):
         saved.transaction_totals(account_scope="invalid")
+
+
+def test_duplicate_account_and_payee_names(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["accounts"][1]["accountName"] = "Checking"
+    data["payees"][1]["name"] = "Shop"
+    data["transactions"][3]["payeeId"] = "p2"
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(query_budget)
+    assert saved.transaction_totals(group_by="account") == [
+        TransactionTotal("Checking", 3, Decimal("-24.35"), account_id="a"),
+        TransactionTotal("Checking", 1, -100, account_id="b"),
+    ]
+    assert saved.transaction_totals(group_by="payee") == [
+        TransactionTotal(None, 2, -12),
+        TransactionTotal("Shop", 1, Decimal("-12.35"), payee_id="p"),
+        TransactionTotal("Shop", 1, -100, payee_id="p2"),
+    ]
+    assert saved.transaction_totals(account_id="b", payee_id="p2") == [TransactionTotal(None, 1, -100)]
+    rows = saved.list_transactions(account_id="b", payee_id="p2")
+    assert len(rows) == 1 and (rows[0].account_id, rows[0].payee_id) == ("b", "p2")
+    with pytest.raises(ValueError, match="Use account_id"):
+        saved.transaction_totals(account="Checking")
+    with pytest.raises(ValueError, match="Use payee_id"):
+        saved.list_transactions(payee="Shop")
 
 
 def test_duplicate_category_names(query_budget):

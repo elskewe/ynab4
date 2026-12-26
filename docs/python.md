@@ -46,7 +46,11 @@ for row in budget.monthly_budget(date(2026, 12, 1)):
 ```
 
 `transaction_totals()` returns a list of `TransactionTotal` rows for posted entries.
-All filters are optional. Use exact names for `account`, `category` and `payee`, or pass a category ID.
+All filters are optional.
+Use a unique exact name for `account` or `payee`, or use `account_id` or `payee_id` instead.
+Supply only one filter per account or payee.
+Use `category` with a unique category name or ID.
+The same lookups are available through `budget.account(account_id="a")` and `budget.payee(payee_id="p")`.
 The default `account_scope="all"` includes on-budget and off-budget accounts.
 Use `account_scope="on_budget"` to match the accounts used by `monthly_budget()`, including accounts with a missing budget flag.
 Use `account_scope="off_budget"` for accounts explicitly marked off-budget.
@@ -60,6 +64,8 @@ Use `SpecialCategory` for income, transfers and entries without a spending categ
 For example, `budget.transaction_totals(category=SpecialCategory.OFF_BUDGET)` selects uncategorized entries from off-budget accounts without a transfer target.
 Transfers with a spending category use that category.
 Both date boundaries are inclusive. Group by `account`, `category` or `payee`, or omit `group_by` for one total.
+Account and payee groups use IDs and include the display name in `group` and the ID in `account_id` or `payee_id`.
+Entries without a resolved payee share a group with both fields set to `None`.
 For splits, each group counts the parent once and sums only the matching parts.
 `Transaction.category_id` stores the parent category ID. Each active `Split` in `Transaction.splits` has a `category_id` and an `amount`.
 The `is_transfer` flag on a transaction or split identifies entries with a target account.
@@ -67,7 +73,7 @@ The `is_transfer` flag on a transaction or split identifies entries with a targe
 
 `budget.list_transactions()` uses the same filters as `transaction_totals()` and returns one `TransactionRow` per matching posted entry.
 The default is the 50 newest matches. Set `order="oldest"` for ascending dates and `limit` to an integer from 1 to 200.
-Each row includes the date, account, payee, clearing status and signed amounts.
+Each row includes the date, account and payee names and IDs, clearing status and signed amounts.
 `transaction_amount` covers the entire entry.
 `amount` sums the matching parts, which `allocations` lists by category ID and name.
 For example, filtering a 12.35 purchase split between 7.25 for food and 5.10 for books by food returns `amount=-7.25` and `transaction_amount=-12.35`.

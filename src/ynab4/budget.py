@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 from heapq import nlargest, nsmallest
 from pathlib import Path
-from typing import Literal, Self
+from typing import Literal, Self, TypeVar
 
 from ynab4._records import active_records, records
 from ynab4.accounts import Account
@@ -18,6 +18,9 @@ from ynab4.snapshot import read_snapshot
 from ynab4.transactions import Payee, Split, Transaction
 
 
+_Entity = TypeVar("_Entity", Account, Payee)
+
+
 @dataclass
 class TransactionTotal:
     group: str | None
@@ -25,6 +28,8 @@ class TransactionTotal:
     amount: Decimal = Decimal(0)
     category_id: str | None = None
     master_category: str | None = None
+    account_id: str | None = None
+    payee_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -43,6 +48,8 @@ class TransactionRow:
     transaction_amount: Decimal
     is_cleared: bool | None
     allocations: list[CategoryAllocation]
+    account_id: str | None = None
+    payee_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -104,6 +111,7 @@ class Budget:
 
     def transaction_totals(
         self, *, account: str | None = None, category: str | None = None, payee: str | None = None,
+        account_id: str | None = None, payee_id: str | None = None,
         start: date | None = None, end: date | None = None,
         group_by: Literal["account", "category", "payee"] | None = None,
         account_scope: Literal["all", "on_budget", "off_budget"] = "all",
@@ -117,29 +125,36 @@ class Budget:
         totals: dict[str | None, TransactionTotal] = {}
         if group_by is None:
             totals[None] = self._category_total(None, category)
-        matches = self._matching_transactions(account, payee, start, end, account_scope, category)
+        matches = self._matching_transactions(
+            account, payee, start, end, account_scope, category, account_id=account_id, payee_id=payee_id,
+        )
         for match in matches:
-            amounts = match.allocations
-            if group_by != "category":
-                group = None
-                if group_by == "account":
-                    group = match.account.name
-                elif group_by == "payee" and match.transaction.payee:
-                    group = match.transaction.payee.name
-                amounts = {group: match.amount}
-            for group, amount in amounts.items():
-                if group not in totals:
-                    if group_by == "category" and group is not None:
-                        totals[group] = self._category_total(names.get(group, group), group)
+            entity = None
+            if group_by == "account":
+                entity = match.account
+            elif group_by == "payee":
+                entity = match.transaction.payee
+            group_id = entity.id if entity else None
+            amounts = match.allocations if group_by == "category" else {group_id: match.amount}
+            for key, amount in amounts.items():
+                if key not in totals:
+                    if group_by == "category" and key is not None:
+                        totals[key] = self._category_total(names.get(key, key), key)
                     else:
-                        totals[group] = self._category_total(group, category)
-                total = totals[group]
+                        total = self._category_total(entity.name if entity else None, category)
+                        if group_by == "account":
+                            total.account_id = group_id
+                        elif group_by == "payee":
+                            total.payee_id = group_id
+                        totals[key] = total
+                total = totals[key]
                 total.count += 1
                 total.amount += amount
         return list(totals.values())
 
     def list_transactions(
         self, *, account: str | None = None, category: str | None = None, payee: str | None = None,
+        account_id: str | None = None, payee_id: str | None = None,
         start: date | None = None, end: date | None = None,
         account_scope: Literal["all", "on_budget", "off_budget"] = "all",
         order: Literal["newest", "oldest"] = "newest", limit: int = 50,
@@ -151,7 +166,9 @@ class Budget:
             raise ValueError("Unknown transaction order.")
         names = self.categories | INCOME_CATEGORIES
         category = _resolve_category(category, names)
-        matches = self._matching_transactions(account, payee, start, end, account_scope, category)
+        matches = self._matching_transactions(
+            account, payee, start, end, account_scope, category, account_id=account_id, payee_id=payee_id,
+        )
         select = nlargest if order == "newest" else nsmallest
         rows = []
         for match in select(limit, matches, key=lambda match: match.transaction.date):
@@ -159,6 +176,8 @@ class Budget:
             rows.append(TransactionRow(
                 date=entry.date,
                 account=match.account.name,
+                account_id=match.account.id,
+                payee_id=entry.payee.id if entry.payee else None,
                 payee=entry.payee.name if entry.payee else None,
                 amount=match.amount,
                 transaction_amount=entry.amount,
@@ -185,14 +204,18 @@ class Budget:
     def _matching_transactions(
         self, account: str | None, payee: str | None, start: date | None, end: date | None,
         account_scope: Literal["all", "on_budget", "off_budget"],
-        category: str | None,
+        category: str | None, *, account_id: str | None, payee_id: str | None,
     ) -> Iterator[_TransactionMatch]:
         if account_scope not in ("all", "on_budget", "off_budget"):
             raise ValueError("Unknown account scope.")
         if start and end and start > end:
             raise ValueError("Start date must be on or before end date.")
-        accounts = self.accounts if account is None else (self.account(account),)
-        selected_payee = self.payee(payee) if payee is not None else None
+        accounts = self.accounts
+        if account is not None or account_id is not None:
+            accounts = (self.account(account, account_id=account_id),)
+        selected_payee = None
+        if payee is not None or payee_id is not None:
+            selected_payee = self.payee(payee, payee_id=payee_id)
         for current in accounts:
             if account_scope == "on_budget" and current.on_budget is False:
                 continue
@@ -228,19 +251,27 @@ class Budget:
                             activity[category_id][start] += amount
         return [category.monthly_budget(month, activity[category.id]) for category in self._categories.values()]
 
-    def account(self, name: str) -> Account:
-        """Find the unique active account with this name."""
-        matches = [account for account in self.accounts if account.name == name]
-        if len(matches) != 1:
-            raise ValueError(f"Expected exactly one active YNAB account named {name!r}.")
-        return matches[0]
+    def account(self, name: str | None = None, *, account_id: str | None = None) -> Account:
+        """Find a unique active account by exact name or ID."""
+        return _lookup(self.accounts, "account", name, account_id)
 
-    def payee(self, name: str) -> Payee:
-        """Find the unique active payee with this name."""
-        matches = [payee for payee in self.payees if payee.name == name]
+    def payee(self, name: str | None = None, *, payee_id: str | None = None) -> Payee:
+        """Find a unique active payee by exact name or ID."""
+        return _lookup(self.payees, "payee", name, payee_id)
+
+
+def _lookup(items: tuple[_Entity, ...], kind: str, name: str | None, entity_id: str | None) -> _Entity:
+    if (name is None) == (entity_id is None):
+        raise ValueError(f"Provide exactly one of {kind} or {kind}_id.")
+    if entity_id is not None:
+        matches = [item for item in items if item.id == entity_id]
         if len(matches) != 1:
-            raise ValueError(f"Expected exactly one active YNAB payee named {name!r}.")
-        return matches[0]
+            raise ValueError(f"Expected exactly one active YNAB {kind} with ID {entity_id!r}.")
+    else:
+        matches = [item for item in items if item.name == name]
+        if len(matches) != 1:
+            raise ValueError(f"Expected exactly one active YNAB {kind} named {name!r}. Use {kind}_id for duplicates.")
+    return matches[0]
 
 
 def _resolve_category(value: str | None, names: dict[str, str]) -> str | None:

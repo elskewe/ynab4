@@ -110,13 +110,16 @@ def test_stdio_queries(query_budget, use_env, executable):
                 "transactions", account="Checking", category="Food", payee="Shop",
                 start="2026-12-01", end="2026-12-01",
             ) == [
-                {"group": None, "count": 1, "amount": "-7.25", "category_id": "food", "master_category": "Everyday"},
+                {"group": None, "count": 1, "amount": "-7.25", "account_id": None, "payee_id": None,
+                 "category_id": "food", "master_category": "Everyday"},
             ]
             assert await query(
                 "transactions", account="Checking", start="2026-12-01", end="2026-12-31", group_by="category"
             ) == [
-                {"group": "Food", "count": 2, "amount": "-9.25", "category_id": "food", "master_category": "Everyday"},
-                {"group": "Books", "count": 1, "amount": "-5.1", "category_id": "books", "master_category": "Everyday"},
+                {"group": "Food", "count": 2, "amount": "-9.25", "account_id": None, "payee_id": None,
+                 "category_id": "food", "master_category": "Everyday"},
+                {"group": "Books", "count": 1, "amount": "-5.1", "account_id": None, "payee_id": None,
+                 "category_id": "books", "master_category": "Everyday"},
             ]
             assert await query(
                 "list_transactions", account="Checking", category="Food", payee="Shop",
@@ -124,10 +127,28 @@ def test_stdio_queries(query_budget, use_env, executable):
             ) == [
                 {
                     "date": "2026-12-01", "account": "Checking", "payee": "Shop", "is_cleared": True,
+                    "account_id": "a", "payee_id": "p",
                     "amount": "-7.25", "transaction_amount": "-12.35",
                     "allocations": [{"category": "Food", "category_id": "food", "amount": "-7.25"}],
                 },
             ]
+            assert (await query("transactions", account_id="b"))[0]["amount"] == "-100"
+            assert (await query("transactions", payee_id="p"))[0]["count"] == 1
+            accounts = await query("transactions", group_by="account")
+            assert [row["account_id"] for row in accounts] == ["a", "b"]
+            payees = await query("transactions", group_by="payee")
+            assert [row["payee_id"] for row in payees] == [None, "p"]
+            assert await query("list_transactions", account_id="a", payee_id="p") == await query(
+                "list_transactions", account="Checking", payee="Shop"
+            )
+            assert (await query("account_balances", account_id="b"))[0]["working"] == "-100"
+            for name, filters in [
+                ("transactions", {"account": "Checking", "account_id": "b"}),
+                ("list_transactions", {"payee": "Shop", "payee_id": "p"}),
+                ("account_balances", {"account_id": "missing"}),
+                ("transactions", {"payee_id": "missing"}),
+            ]:
+                assert (await session.call_tool(name, filters)).isError
             oldest = await query("list_transactions", limit=1, order="oldest")
             assert len(oldest) == 1 and oldest[0]["date"] == "2026-11-30"
             assert (await session.call_tool("list_transactions", {"limit": 201})).isError
@@ -135,11 +156,11 @@ def test_stdio_queries(query_budget, use_env, executable):
                 rows = await query("transactions", category="Food", start="2026-12-01", account_scope=scope)
                 assert rows[0]["amount"] == amount
             assert await query("account_balances", through="2026-12-01") == [
-                {"account": "Checking", "on_budget": None, "cleared": "-22.35", "working": "-22.35"},
-                {"account": "Tracking", "on_budget": False, "cleared": "-100", "working": "-100"},
+                {"account": "Checking", "account_id": "a", "on_budget": None, "cleared": "-22.35", "working": "-22.35"},
+                {"account": "Tracking", "account_id": "b", "on_budget": False, "cleared": "-100", "working": "-100"},
             ]
             assert await query("account_balances", account="Checking") == [
-                {"account": "Checking", "on_budget": None, "cleared": "-22.35", "working": "-24.35"},
+                {"account": "Checking", "account_id": "a", "on_budget": None, "cleared": "-22.35", "working": "-24.35"},
             ]
             assert await query("monthly_budget", month="2026-12") == [
                 {

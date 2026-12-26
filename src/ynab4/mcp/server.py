@@ -20,6 +20,7 @@ class AccountInfo:
 @dataclass(frozen=True)
 class AccountBalance:
     account: str
+    account_id: str
     on_budget: bool | None
     cleared: Decimal
     working: Decimal
@@ -51,7 +52,7 @@ def create_server(path: str | Path):
     server = StrictFastMCP(
         "ynab4",
         instructions=(
-            "Use list_accounts, list_categories and list_payees to find exact names and category IDs. "
+            "Use list_accounts, list_categories and list_payees to find exact names and IDs. "
             "Use transactions for complete totals and list_transactions for individual entries. "
             "Listings default to the 50 newest matches. "
             'To compare spending with monthly_budget, use account_scope="on_budget" and the same month. '
@@ -63,7 +64,7 @@ def create_server(path: str | Path):
     @server.tool(annotations=read_only)
     def list_accounts() -> list[AccountInfo]:
         """List active accounts, including hidden accounts, without calculating balances.
-        Use the exact account name in transactions and account_balances.
+        Use account_id or the unique account name in transactions, list_transactions and account_balances.
         The on_budget and hidden flags are null when absent from the snapshot.
         """
         return [
@@ -86,7 +87,7 @@ def create_server(path: str | Path):
     @server.tool(annotations=read_only)
     def list_payees() -> list[Payee]:
         """List active payees, including those without posted transactions.
-        Use the exact name in the payee filter of transactions and list_transactions.
+        Use the returned id as payee_id or the unique name as payee in transactions and list_transactions.
         """
         return list(Budget.open(path).payees)
 
@@ -95,6 +96,8 @@ def create_server(path: str | Path):
         account: str | None = None,
         category: str | None = None,
         payee: str | None = None,
+        account_id: str | None = None,
+        payee_id: str | None = None,
         start: date | None = None,
         end: date | None = None,
         group_by: Literal["account", "category", "payee"] | None = None,
@@ -102,15 +105,17 @@ def create_server(path: str | Path):
     ) -> list[TransactionTotal]:
         """Count posted transactions and sum signed amounts. Use exact names and inclusive YYYY-MM-DD dates.
         Call list_accounts, list_categories and list_payees to discover filters.
+        Use account_id or account, and payee_id or payee. Use IDs for duplicate names.
         The default account_scope "all" includes off-budget accounts.
         Use "on_budget" to match monthly_budget, including accounts with a missing flag.
         Use "off_budget" for accounts explicitly marked off-budget.
         Group by account, category or payee, or omit grouping for one total.
         Filter by a unique category name or a category ID from list_categories.
-        Category groups use IDs and count only matching parts of splits.
+        Groups use IDs. Category groups count only matching parts of splits.
         """
         return Budget.open(path).transaction_totals(
             account=account, category=category, payee=payee, start=start, end=end,
+            account_id=account_id, payee_id=payee_id,
             group_by=group_by, account_scope=account_scope,
         )
 
@@ -119,6 +124,8 @@ def create_server(path: str | Path):
         account: str | None = None,
         category: str | None = None,
         payee: str | None = None,
+        account_id: str | None = None,
+        payee_id: str | None = None,
         start: date | None = None,
         end: date | None = None,
         account_scope: Literal["all", "on_budget", "off_budget"] = "all",
@@ -127,29 +134,34 @@ def create_server(path: str | Path):
     ) -> list[TransactionRow]:
         """List posted transactions by date, newest first by default. Use the same filters as transactions.
         Call list_accounts, list_categories and list_payees to discover filters.
-        Use exact account and payee names, a unique category name or ID, and inclusive YYYY-MM-DD dates.
+        Use account_id or account, and payee_id or payee. Use IDs for duplicate names.
+        Use a unique category name or ID and inclusive YYYY-MM-DD dates.
         The default account_scope includes off-budget accounts. Limit results to 1-200 rows (default 50).
         Each row represents one purchase or other entry. With a category filter, amount and allocations
         cover only matching split parts. transaction_amount is the full signed amount.
         """
         return Budget.open(path).list_transactions(
             account=account, category=category, payee=payee, start=start, end=end,
+            account_id=account_id, payee_id=payee_id,
             account_scope=account_scope, order=order, limit=limit,
         )
 
     @server.tool(annotations=read_only)
     def account_balances(
-        account: str | None = None, through: date | None = None,
+        account: str | None = None, through: date | None = None, account_id: str | None = None,
     ) -> list[AccountBalance]:
-        """Get cleared and working balances for one exact account name or all active accounts.
-        Call list_accounts to discover account names.
+        """Get cleared and working balances for one account or all active accounts.
+        Use account_id or the unique account name from list_accounts.
         The optional through date (YYYY-MM-DD) is inclusive. Working balances include uncleared entries.
         """
         budget = Budget.open(path)
-        accounts = budget.accounts if account is None else (budget.account(account),)
+        accounts = budget.accounts
+        if account is not None or account_id is not None:
+            accounts = (budget.account(account, account_id=account_id),)
         return [
             AccountBalance(
                 account=item.name,
+                account_id=item.id,
                 on_budget=item.on_budget,
                 cleared=item.cleared_balance(through=through),
                 working=item.working_balance(through=through),
