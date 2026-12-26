@@ -14,10 +14,10 @@ def test_transaction_totals(query_budget):
     day = date(2026, 12, 1)
     assert saved.transaction_totals(
         account="Checking", category="Food", payee="Shop", start=day, end=day
-    ) == [TransactionTotal(None, 1, Decimal("-7.25"))]
+    ) == [TransactionTotal(None, 1, Decimal("-7.25"), "food", "Everyday")]
     assert saved.transaction_totals(account="Checking", group_by="category") == [
-        TransactionTotal("Food", 3, Decimal("-19.25")),
-        TransactionTotal("Books", 1, Decimal("-5.10")),
+        TransactionTotal("Food", 3, Decimal("-19.25"), "food", "Everyday"),
+        TransactionTotal("Books", 1, Decimal("-5.10"), "books", "Everyday"),
     ]
     assert saved.transaction_totals(group_by="account") == [
         TransactionTotal("Checking", 3, Decimal("-24.35")),
@@ -34,19 +34,42 @@ def test_transaction_totals(query_budget):
         saved.transaction_totals(group_by="date")
 
 
+def test_duplicate_category_names(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["masterCategories"].append({
+        "name": "Travel", "type": "OUTFLOW",
+        "subCategories": [{"entityId": "travel-food", "name": "Food"}],
+    })
+    data["transactions"][1]["subTransactions"][2]["categoryId"] = "travel-food"
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(query_budget)
+    with pytest.raises(ValueError, match="Ambiguous YNAB category"):
+        saved.transaction_totals(category="Food")
+    assert saved.transaction_totals(account="Checking", group_by="category") == [
+        TransactionTotal("Food", 3, Decimal("-19.25"), "food", "Everyday"),
+        TransactionTotal("Food", 1, Decimal("-5.10"), "travel-food", "Travel"),
+    ]
+    row = saved.monthly_budget(date(2026, 12, 1))[-1]
+    assert row == CategoryBudget("Food", 0, Decimal("-5.10"), Decimal("-5.10"), "travel-food", "Travel")
+    assert saved.transaction_totals(category=row.category_id) == [
+        TransactionTotal(None, 1, Decimal("-5.10"), "travel-food", "Travel"),
+    ]
+
+
 def test_monthly_budget(query_budget):
     saved = Budget.open(query_budget)
     assert saved.monthly_budget(date(2026, 11, 1)) == [
-        CategoryBudget("Food", 30, -10, 20),
-        CategoryBudget("Books", -5, 0, -5),
+        CategoryBudget("Food", 30, -10, 20, "food", "Everyday"),
+        CategoryBudget("Books", -5, 0, -5, "books", "Everyday"),
     ]
     assert saved.monthly_budget(date(2026, 12, 15)) == [
-        CategoryBudget("Food", 20, Decimal("-9.25"), Decimal("30.75")),
-        CategoryBudget("Books", 10, Decimal("-5.10"), Decimal("-0.10")),
+        CategoryBudget("Food", 20, Decimal("-9.25"), Decimal("30.75"), "food", "Everyday"),
+        CategoryBudget("Books", 10, Decimal("-5.10"), Decimal("-0.10"), "books", "Everyday"),
     ]
     assert saved.monthly_budget(date(2027, 2, 1)) == [
-        CategoryBudget("Food", 0, 0, Decimal("30.75")),
-        CategoryBudget("Books", 0, 0, 0),
+        CategoryBudget("Food", 0, 0, Decimal("30.75"), "food", "Everyday"),
+        CategoryBudget("Books", 0, 0, 0, "books", "Everyday"),
     ]
 
 
@@ -69,11 +92,15 @@ def test_income_categories_group_and_filter_by_name_or_id(budget):
     snapshot.write_text(json.dumps(data))
     saved = Budget.open(budget)
     assert saved.transaction_totals(group_by="category") == [
-        TransactionTotal("Income for this month", 1, 100),
-        TransactionTotal("Income for next month", 1, 50),
+        TransactionTotal("Income for this month", 1, 100, "Category/__ImmediateIncome__"),
+        TransactionTotal("Income for next month", 1, 50, "Category/__DeferredIncome__"),
     ]
-    assert saved.transaction_totals(category="Income for this month") == [TransactionTotal(None, 1, 100)]
-    assert saved.transaction_totals(category="Category/__DeferredIncome__") == [TransactionTotal(None, 1, 50)]
+    assert saved.transaction_totals(category="Income for this month") == [
+        TransactionTotal(None, 1, 100, "Category/__ImmediateIncome__"),
+    ]
+    assert saved.transaction_totals(category="Category/__DeferredIncome__") == [
+        TransactionTotal(None, 1, 50, "Category/__DeferredIncome__"),
+    ]
     assert saved.monthly_budget(date(2026, 12, 1)) == []
 
 
@@ -95,14 +122,14 @@ def test_split_transfer_is_separate_from_uncategorized_spending(query_budget):
     snapshot.write_text(json.dumps(data))
     saved = Budget.open(query_budget)
     assert saved.transaction_totals(group_by="category") == [
-        TransactionTotal("Food", 1, -10),
+        TransactionTotal("Food", 1, -10, "food", "Everyday"),
         TransactionTotal("Transfer", 2, 0),
         TransactionTotal("Uncategorized", 1, -2),
     ]
     assert saved.transaction_totals(account="Checking", category="Transfer") == [TransactionTotal(None, 1, -15)]
     assert saved.transaction_totals(category="Uncategorized") == [TransactionTotal(None, 1, -2)]
-    assert saved.transaction_totals(category="food") == [TransactionTotal(None, 1, -10)]
-    assert saved.monthly_budget(date(2026, 12, 1))[0] == CategoryBudget("Food", 20, -10, 40)
+    assert saved.transaction_totals(category="food") == [TransactionTotal(None, 1, -10, "food", "Everyday")]
+    assert saved.monthly_budget(date(2026, 12, 1))[0] == CategoryBudget("Food", 20, -10, 40, "food", "Everyday")
 
 
 def test_off_budget_entries_without_categories_are_not_uncategorized(query_budget):
@@ -145,8 +172,8 @@ def test_monthly_budget_ignores_removed_categories(query_budget):
     data["transactions"][0]["categoryId"] = "old"
     snapshot.write_text(json.dumps(data))
     assert Budget.open(query_budget).monthly_budget(date(2026, 11, 1)) == [
-        CategoryBudget("Food", 30, 0, 30),
-        CategoryBudget("Books", -5, 0, -5),
+        CategoryBudget("Food", 30, 0, 30, "food", "Everyday"),
+        CategoryBudget("Books", -5, 0, -5, "books", "Everyday"),
     ]
 
 

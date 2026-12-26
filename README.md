@@ -70,6 +70,11 @@ for row in budget.monthly_budget(date(2026, 12, 1)):
 
 `transaction_totals()` returns a list of `TransactionTotal` rows for posted entries.
 All filters are optional. Use exact names for `account`, `category` and `payee`, or pass a category ID.
+If multiple categories share a name, use the ID from `monthly_budget()`.
+Ambiguous names raise `ValueError`.
+Category groups use IDs, so categories with the same name have separate totals.
+Category groups, category-filtered totals and monthly budget rows include `category_id` and `master_category`.
+These fields are `None` when the corresponding information is unavailable.
 Use `SpecialCategory` for income, transfers and entries without a spending category.
 For example, `budget.transaction_totals(category=SpecialCategory.OFF_BUDGET)` selects uncategorized entries from off-budget accounts without a transfer target.
 Transfers with a spending category use that category.

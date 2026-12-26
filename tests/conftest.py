@@ -36,6 +36,7 @@ def query_budget(budget):
     data = json.loads(snapshot.read_text())
     data["masterCategories"] = [{
         "type": "OUTFLOW",
+        "name": "Everyday",
         "subCategories": [
             {"entityId": "food", "name": "Food"},
             {"entityId": "books", "name": "Books"},

@@ -30,6 +30,8 @@ class CategoryBudget:
     budgeted: Decimal
     activity: Decimal
     available: Decimal
+    category_id: str | None = None
+    master_category: str | None = None
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,7 @@ class Category:
     id: str
     name: str
     assignments: dict[date, Assignment]
+    master_category: str | None = None
 
     def monthly_budget(self, month: date, activity: dict[date, Decimal]) -> CategoryBudget:
         """Apply carryover from earlier months with assignments or activity."""
@@ -57,7 +60,10 @@ class Category:
 
         budgeted = self.assignments.get(month, Assignment()).budgeted
         spent = activity.get(month, Decimal(0))
-        return CategoryBudget(self.name, budgeted, spent, carry + budgeted + spent)
+        return CategoryBudget(
+            self.name, budgeted, spent, carry + budgeted + spent,
+            category_id=self.id, master_category=self.master_category,
+        )
 
 
 def read_categories(snapshot: dict) -> dict[str, Category]:
@@ -67,7 +73,9 @@ def read_categories(snapshot: dict) -> dict[str, Category]:
             continue
         for record in active_records(master, "subCategories"):
             category_id = entity_id(record, "category")
-            categories[category_id] = Category(category_id, name(record, "name"), {})
+            categories[category_id] = Category(
+                category_id, name(record, "name"), {}, master_category=master.get("name")
+            )
 
     for month in active_records(snapshot, "monthlyBudgets", optional=True):
         try:

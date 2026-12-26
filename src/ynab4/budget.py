@@ -20,6 +20,8 @@ class TransactionTotal:
     group: str | None
     count: int = 0
     amount: Decimal = Decimal(0)
+    category_id: str | None = None
+    master_category: str | None = None
 
 
 @dataclass(frozen=True)
@@ -67,18 +69,31 @@ class Budget:
         if group_by not in (None, "account", "category", "payee"):
             raise ValueError("Unknown transaction grouping.")
         names = self.categories | INCOME_CATEGORIES
-        labels = {*SpecialCategory, *names.values()}
-        if category is not None and category not in names and category not in labels:
-            raise ValueError(f"Unknown YNAB category {category!r}.")
+        category = _resolve_category(category, names)
 
-        totals = {None: TransactionTotal(None)} if group_by is None else {}
+        totals: dict[str | None, TransactionTotal] = {}
+        if group_by is None:
+            totals[None] = self._category_total(None, category)
         for current, entry in self._matching_transactions(account, payee, start, end):
-            amounts = _group_amounts(entry, current, names, category, group_by)
+            amounts = _group_amounts(entry, current, category, group_by)
             for group, amount in amounts.items():
-                total = totals.setdefault(group, TransactionTotal(group))
+                if group not in totals:
+                    if group_by == "category" and group is not None:
+                        totals[group] = self._category_total(names.get(group, group), group)
+                    else:
+                        totals[group] = self._category_total(group, category)
+                total = totals[group]
                 total.count += 1
                 total.amount += amount
         return list(totals.values())
+
+    def _category_total(self, label: str | None, key: str | None) -> TransactionTotal:
+        if key is None or isinstance(key, SpecialCategory):
+            return TransactionTotal(label)
+        category = self._categories.get(key)
+        return TransactionTotal(
+            label, category_id=key, master_category=category.master_category if category else None
+        )
 
     def _matching_transactions(
         self, account: str | None, payee: str | None, start: date | None, end: date | None,
@@ -127,9 +142,23 @@ class Budget:
         return matches[0]
 
 
-def _category_label(part: Split, account: Account, names: dict[str, str]) -> str:
+def _resolve_category(value: str | None, names: dict[str, str]) -> str | None:
+    """Resolve a filter once, giving explicit IDs precedence over display names."""
+    if value is None or value in names:
+        return value
+    matches = [key for key, label in names.items() if label == value]
+    if value in (SpecialCategory.TRANSFER, SpecialCategory.OFF_BUDGET, SpecialCategory.UNCATEGORIZED):
+        matches.append(SpecialCategory(value))
+    if not matches:
+        raise ValueError(f"Unknown YNAB category {value!r}.")
+    if len(matches) > 1:
+        raise ValueError(f"Ambiguous YNAB category {value!r}. Use a category ID from monthly_budget.")
+    return matches[0]
+
+
+def _category_key(part: Split, account: Account) -> str:
     if part.category_id is not None:
-        return names.get(part.category_id, part.category_id)
+        return part.category_id
     if part.is_transfer:
         return SpecialCategory.TRANSFER
     if account.on_budget is False:
@@ -138,7 +167,7 @@ def _category_label(part: Split, account: Account, names: dict[str, str]) -> str
 
 
 def _group_amounts(
-    entry: Transaction, account: Account, names: dict[str, str], category: str | None, group_by: str | None,
+    entry: Transaction, account: Account, category: str | None, group_by: str | None,
 ) -> dict[str | None, Decimal]:
     """Combine matching split parts before counting the parent once per group."""
     group = None
@@ -149,7 +178,7 @@ def _group_amounts(
 
     amounts = defaultdict(Decimal)
     for part in entry._parts():
-        label = _category_label(part, account, names)
-        if category is None or category in (label, part.category_id):
-            amounts[label if group_by == "category" else group] += part.amount
+        key = _category_key(part, account)
+        if category is None or category == key:
+            amounts[key if group_by == "category" else group] += part.amount
     return amounts

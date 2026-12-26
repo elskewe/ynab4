@@ -87,13 +87,13 @@ def test_stdio_queries(query_budget, use_env, executable):
                 "transactions", account="Checking", category="Food", payee="Shop",
                 start="2026-12-01", end="2026-12-01",
             ) == [
-                {"group": None, "count": 1, "amount": "-7.25"},
+                {"group": None, "count": 1, "amount": "-7.25", "category_id": "food", "master_category": "Everyday"},
             ]
             assert await query(
                 "transactions", account="Checking", start="2026-12-01", end="2026-12-31", group_by="category"
             ) == [
-                {"group": "Food", "count": 2, "amount": "-9.25"},
-                {"group": "Books", "count": 1, "amount": "-5.1"},
+                {"group": "Food", "count": 2, "amount": "-9.25", "category_id": "food", "master_category": "Everyday"},
+                {"group": "Books", "count": 1, "amount": "-5.1", "category_id": "books", "master_category": "Everyday"},
             ]
             assert await query("account_balances", through="2026-12-01") == [
                 {"account": "Checking", "cleared": "-22.35", "working": "-22.35"},
@@ -103,8 +103,14 @@ def test_stdio_queries(query_budget, use_env, executable):
                 {"account": "Checking", "cleared": "-22.35", "working": "-24.35"},
             ]
             assert await query("monthly_budget", month="2026-12") == [
-                {"category": "Food", "budgeted": "20", "activity": "-9.25", "available": "30.75"},
-                {"category": "Books", "budgeted": "10", "activity": "-5.1", "available": "-0.1"},
+                {
+                    "category": "Food", "category_id": "food", "master_category": "Everyday",
+                    "budgeted": "20", "activity": "-9.25", "available": "30.75",
+                },
+                {
+                    "category": "Books", "category_id": "books", "master_category": "Everyday",
+                    "budgeted": "10", "activity": "-5.1", "available": "-0.1",
+                },
             ]
             assert (await query("monthly_budget", month="2027-01"))[1]["available"] == "0"
             assert (await session.call_tool("monthly_budget", {"month": "2026-13"})).isError

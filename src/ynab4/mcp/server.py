@@ -61,7 +61,8 @@ def create_server(path: str | Path):
         """Count posted transactions and sum signed amounts. Use exact names and inclusive YYYY-MM-DD dates.
         Call list_accounts to discover account names.
         Group by account, category or payee, or omit grouping for one total.
-        Category filters accept names or IDs and count only matching parts of splits.
+        Filter by a unique category name or a category ID from monthly_budget.
+        Category groups use IDs and count only matching parts of splits.
         """
         return Budget.open(path).transaction_totals(
             account=account, category=category, payee=payee, start=start, end=end, group_by=group_by
@@ -89,7 +90,7 @@ def create_server(path: str | Path):
     @server.tool(annotations=read_only)
     def monthly_budget(month: Annotated[str, Field(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")]) -> list[CategoryBudget]:
         """Get budgeted, signed activity and available amounts per category for a YYYY-MM month.
-        Available includes carryover from earlier months.
+        Each row includes the category ID and master category name. Available includes carryover.
         """
         return Budget.open(path).monthly_budget(date.fromisoformat(f"{month}-01"))
 
