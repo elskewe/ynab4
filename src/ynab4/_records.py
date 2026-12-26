@@ -11,8 +11,10 @@ def records(snapshot: dict, key: str) -> list[dict]:
     return entries
 
 
-def active_records(snapshot: dict, key: str) -> Iterator[dict]:
-    """Skip deleted accounts and payees before reading their identities."""
+def active_records(snapshot: dict, key: str, *, optional: bool = False) -> Iterator[dict]:
+    """Skip deleted records before reading their identities."""
+    if optional and key not in snapshot:
+        return iter(())
     return (record for record in records(snapshot, key) if not record.get("isTombstone", False))
 
 

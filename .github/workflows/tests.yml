@@ -21,15 +21,27 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python }}
-      - run: uv run --locked pytest
+      - name: Test the source package without MCP
+        run: uv run --locked pytest
       - run: uv build
-      - name: Test the installed wheel in a fresh environment
+      - name: Test the installed wheel without MCP
         shell: bash
         run: |
           export UV_PROJECT_ENVIRONMENT=.wheel-venv
           uv sync --locked --no-install-project
           uv pip install --python .wheel-venv dist/*.whl
+          uv run --no-sync python -c "import importlib.util, ynab4; assert importlib.util.find_spec('mcp') is None"
           uv run --no-sync pytest
+      - name: Test the installed wheel with MCP
+        shell: bash
+        run: |
+          export UV_PROJECT_ENVIRONMENT=.wheel-mcp-venv
+          uv sync --locked --no-install-project --extra mcp
+          uv pip install --python .wheel-mcp-venv dist/*.whl
+          uv run --no-sync pytest
+      - name: Test the minimum MCP version with current dependencies
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
+        run: uv run --no-project --isolated --with . --with pytest --with mcp==1.26.0 python -m pytest tests/test_mcp.py
 
   coverage:
     if: github.event_name == 'push'
@@ -44,8 +56,9 @@ jobs:
           python-version: "3.11"
       - name: Measure statement and branch coverage
         run: |
-          uv run --locked --with coverage python -m coverage run --branch --source=ynab4 -m pytest
-          uv run --locked --with coverage python -m coverage xml
+          uv run --locked --extra mcp python -m coverage run -m pytest
+          uv run --no-sync python -m coverage combine
+          uv run --no-sync python -m coverage xml
       - uses: codecov/codecov-action@v7
         with:
           use_oidc: true

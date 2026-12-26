@@ -183,11 +183,21 @@ def test_balances_reject_unusable_posted_entries(budget, entry, reason):
     ({"isTombstone": 1}, "deletion status"),
     ({"date": "2026-02-30"}, "transaction date"),
     ({"cleared": "Unknown"}, "clearing status"),
+    ({"targetAccountId": []}, "transfer target account ID"),
 ])
 def test_open_rejects_invalid_transaction_fields(budget, fields, reason):
     entry = {"accountId": "a", "date": "2026-12-01", "amount": 10, **fields}
     with pytest.raises(ValueError, match=reason):
         _open_budget(budget, [entry])
+
+
+def test_open_rejects_invalid_schedule_frequency(budget):
+    entry = {
+        "accountId": "a", "entityType": "scheduledTransaction", "date": "2026-12-01",
+        "amount": 10, "frequency": 1,
+    }
+    with pytest.raises(ValueError, match="schedule frequency"):
+        _open_budget(budget, [], scheduled=[entry])
 
 
 def test_deleted_entry_without_account_is_skipped(budget):

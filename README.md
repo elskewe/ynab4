@@ -2,89 +2,49 @@
 
 [![Coverage](https://codecov.io/gh/elskewe/ynab4/branch/master/graph/badge.svg)](https://codecov.io/gh/elskewe/ynab4)
 
-Read saved budgets from the YNAB 4 desktop application using Python 3.11 or later.
-The reader uses only the standard library and opens budget files read-only.
+Read saved budgets from the YNAB 4 desktop application in Python or through an MCP client.
+Both options read local files without changing your budget.
 
-## Getting started
+Use the budget folder containing `Budget.ymeta`. For the latest balances, sync and close YNAB before reading. Changes still in memory or awaiting sync may be missing.
 
-Install from PyPI with `uv pip install ynab4`.
+## Python
+
+Install with `uv pip install ynab4`. The library requires Python 3.11 or later and uses only the standard library.
 
 ```python
-from datetime import date
-
 from ynab4 import Budget
 
 budget = Budget.open("My Budget.ynab4")
-print(budget)
-checking = budget.account("Checking")
-print(checking.cleared_balance(through=date(2026, 12, 31)))
-print(checking.working_balance(through=date(2026, 12, 31)))
+for account in budget.accounts:
+    print(account.name, account.cleared_balance(), account.working_balance())
 
-for transaction in checking.transactions():
-    print(transaction.date, transaction.amount)
+for transaction in budget.list_transactions(limit=5):
+    payee = transaction.payee or "No payee"
+    print(transaction.date, payee, transaction.amount)
 ```
 
-Pass the budget directory containing `Budget.ymeta`.
-Each call to `Budget.open` reads one saved snapshot.
-Use `budget.accounts` and `budget.payees` to browse active records, or `budget.account(name)` and `budget.payee(name)` to look up a unique name.
-Missing or ambiguous names raise `ValueError`.
+See the [Python API reference](docs/python.md) for scheduled payments, transaction filters, monthly budgets and reconciliation.
 
-## Public API
+## MCP server
 
-Import `Budget`, `Account`, `Payee`, `Transaction` and `ensure_ynab_closed` from `ynab4`.
-The supported API covers these exports and the methods and attributes documented here.
-Use `Budget.open()` to read a budget. The low-level `ynab4.snapshot.read_snapshot()` function and record factories are internal.
+Install the optional server with `uv pip install "ynab4[mcp]"`. In your MCP client, configure a stdio server with these settings.
 
-## Transactions
+- **Command** `ynab4-mcp` or the full path to the installed executable
+- **Argument** The absolute path to your budget folder
 
-```python
-shop = budget.payee("Shop")
-for transaction in checking.transactions(payee=shop, on=date(2026, 12, 1)):
-    print(transaction.payee.name, transaction.amount)
+You can also set `YNAB4_BUDGET` in the server environment. The command-line argument takes precedence. Each tool reads a fresh snapshot of the saved budget.
 
-for payment in checking.scheduled_transactions():
-    print(payment.date, payment.amount)
-```
-
-Both methods yield `Transaction` objects and accept the same filters.
-The reader parses amounts, dates and clearing status once when opening the budget.
-Invalid values raise `ValueError` during that read.
-Amounts are signed `Decimal` values and dates are `datetime.date` objects.
-A transaction's `payee` is an active `Payee` or `None` if the reference is missing or unresolved.
-For posted entries, `is_cleared` is true for cleared and reconciled transactions.
-Use `include_deleted=True` to inspect deleted entries.
-For records containing only an import ID, `fitid` is available and `date` and `amount` are `None`.
-
-## Account balances
-
-`Account.cleared_balance()` sums cleared and reconciled entries.
-`Account.working_balance()` also includes uncleared entries.
-Both return signed `Decimal` amounts and exclude deleted and scheduled entries.
-Without a cutoff, the sum includes all posted dates.
-The optional `through` date is inclusive.
-For reconciliation, use `checking.cleared_balance(through=date(2026, 12, 31), reject_later_cleared=True)`.
-This raises `ValueError` if a cleared or reconciled entry is dated January 1 or later.
-By default, the calculation ignores entries after the cutoff.
-The option requires `through` and ignores later uncleared entries.
-The calculation requires whole cents and counts verified splits once.
-When YNAB matches an imported entry to a manual entry, the balance counts the parent once using its date, amount and clearing status.
-Unsupported matches and inconsistent splits raise `ValueError`.
-
-## Reading while YNAB is open
-
-By default the reader checks the saved files even if YNAB is running.
-It selects a full snapshot that includes the versions of all other full snapshots and checks locally visible device and diff versions.
-It raises `ValueError` for conflicting snapshots, newer changes in `.ydiff` files, or changes detected in the file list or modification times during a read.
-The reader does not apply diffs.
-Edits still in memory or awaiting cloud synchronization may be missing.
-For current balances, synchronize and close YNAB before reading.
-
-On Windows, `Budget.open(path, require_closed=True)` calls `ensure_ynab_closed()` before reading.
-You can also call `ensure_ynab_closed()` directly. It uses `tasklist` and raises `ValueError` if `YNAB 4.exe` is running.
-On other platforms, close the application yourself.
-File access errors and process check failures propagate to the caller.
+| Tool | What you can do |
+| --- | --- |
+| `list_accounts` | Find accounts and see which are hidden or off-budget. |
+| `list_categories` | Browse spending categories and their parent groups. |
+| `list_payees` | Find payees, including those with no posted transactions. |
+| `account_balances` | Check cleared and working balances, including past balances. |
+| `list_transactions` | Review individual purchases, payments and category splits. |
+| `list_scheduled_transactions` | Review scheduled payments and their saved dates. |
+| `transactions` | Compare transaction counts and totals by account, category or payee. |
+| `monthly_budget` | See how much you budgeted, spent and have available in each category. |
 
 ## Development
 
-Install from this directory with `uv pip install .`.
-Run `uv run --locked pytest` against synthetic budgets and `uv build` to create the wheel and source distribution.
+Run `uv run --locked pytest` for the library tests or `uv run --locked --extra mcp pytest` to include MCP integration tests. Both use synthetic budgets. Build the package with `uv build`.
