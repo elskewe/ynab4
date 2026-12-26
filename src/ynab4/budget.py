@@ -53,6 +53,12 @@ class TransactionRow:
     frequency: str | None = None
 
 
+@dataclass(frozen=True)
+class PayeePage:
+    result: list[Payee]
+    next_offset: int | None
+
+
 class TransactionPage(list[TransactionRow]):
     """A list of matching transactions with the offset for the next page."""
 
@@ -82,6 +88,18 @@ class Budget:
     def categories(self) -> dict[str, str]:
         """Map active spending category IDs to their display names."""
         return {key: category.name for key, category in self._categories.items()}
+
+    def list_payees(self, *, search: str | None = None, limit: int = 50, offset: int = 0) -> PayeePage:
+        """Find active payees by case-insensitive substring in snapshot order."""
+        end_index = _page_end(offset, limit)
+        matches = self.payees
+        if search:
+            term = search.casefold()
+            matches = tuple(payee for payee in matches if term in payee.name.casefold())
+        return PayeePage(
+            result=list(matches[offset:end_index]),
+            next_offset=end_index if len(matches) > end_index else None,
+        )
 
     def list_categories(self) -> list[CategoryInfo]:
         """List spending categories and special transaction filters without calculating activity."""
@@ -168,10 +186,7 @@ class Budget:
         scheduled: bool = False,
     ) -> TransactionPage:
         """List posted entries by default, or saved schedules when scheduled=True."""
-        if type(offset) is not int or offset < 0:
-            raise ValueError("Offset must be a non-negative integer.")
-        if type(limit) is not int or not 1 <= limit <= 200:
-            raise ValueError("Limit must be an integer from 1 to 200.")
+        end_index = _page_end(offset, limit)
         if order not in ("newest", "oldest"):
             raise ValueError("Unknown transaction order.")
         names = self.categories | INCOME_CATEGORIES
@@ -182,7 +197,6 @@ class Budget:
         )
         select = nlargest if order == "newest" else nsmallest
         # Stable ordering keeps same-day entries in snapshot order across pages.
-        end_index = offset + limit
         selected = select(end_index + 1, matches, key=lambda match: match.transaction.date)
         rows = TransactionPage()
         if len(selected) > end_index:
@@ -297,6 +311,14 @@ class Budget:
     def payee(self, name: str | None = None, *, payee_id: str | None = None) -> Payee:
         """Find a unique active payee by exact name or ID."""
         return _lookup(self.payees, "payee", name, payee_id)
+
+
+def _page_end(offset: int, limit: int) -> int:
+    if type(offset) is not int or offset < 0:
+        raise ValueError("Offset must be a non-negative integer.")
+    if type(limit) is not int or not 1 <= limit <= 200:
+        raise ValueError("Limit must be an integer from 1 to 200.")
+    return offset + limit
 
 
 def _lookup(items: tuple[_Entity, ...], kind: str, name: str | None, entity_id: str | None) -> _Entity:

@@ -2,7 +2,7 @@
 
 ## Public API
 
-Import `Budget`, `Account`, `Payee`, `Transaction`, `Split`, `TransactionRow`, `TransactionPage`, `CategoryAllocation`, `TransactionTotal`, `CategoryInfo`, `CategoryBudget`, `SpecialCategory` and `ensure_ynab_closed` from `ynab4`.
+Import `Budget`, `Account`, `Payee`, `PayeePage`, `Transaction`, `Split`, `TransactionRow`, `TransactionPage`, `CategoryAllocation`, `TransactionTotal`, `CategoryInfo`, `CategoryBudget`, `SpecialCategory` and `ensure_ynab_closed` from `ynab4`.
 The supported API covers these exports and the methods and attributes documented here.
 Use `Budget.open()` to read a budget. The low-level `ynab4.snapshot.read_snapshot()` function and record factories are internal.
 
@@ -31,6 +31,10 @@ A transaction's `payee` is an active `Payee` or `None` if the reference is missi
 For posted entries, `is_cleared` is true for cleared and reconciled transactions.
 Use `include_deleted=True` to inspect deleted entries.
 For records containing only an import ID, `fitid` is available and `date` and `amount` are `None`.
+
+Use `budget.list_payees(search="shop")` to find active payees whose names contain the search text, ignoring case.
+The returned `PayeePage` contains payees in `result` in snapshot order. The default limit is 50 and the maximum is 200.
+Pass `next_offset` as `offset` with the same search to continue. A value of `None` marks the last page.
 
 ## Transaction totals and monthly budgets
 

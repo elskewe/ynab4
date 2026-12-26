@@ -103,6 +103,16 @@ def test_stdio_queries(query_budget, use_env, executable):
                 {"id": "p", "name": "Shop"},
                 {"id": "p2", "name": "null"},
             ]
+            first_payee = await session.call_tool("list_payees", {"limit": 1})
+            assert not first_payee.isError
+            assert first_payee.structuredContent == {"result": [{"id": "p", "name": "Shop"}], "next_offset": 1}
+            last_payee = await session.call_tool("list_payees", {"offset": 1})
+            assert not last_payee.isError
+            assert last_payee.structuredContent == {"result": [{"id": "p2", "name": "null"}], "next_offset": None}
+            assert await query("list_payees", search="HOP") == [{"id": "p", "name": "Shop"}]
+            assert await query("list_payees", search="null") == [{"id": "p2", "name": "null"}]
+            assert (await session.call_tool("list_payees", {"limit": 201})).isError
+            assert (await session.call_tool("list_payees", {"offset": -1})).isError
             assert await query("list_transactions", payee="null") == []
             assert (await query("transactions", payee="null"))[0]["count"] == 0
             assert await query("transactions", payee=None) == await query("transactions")

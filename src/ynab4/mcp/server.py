@@ -6,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
 
-from ynab4 import Budget, CategoryBudget, CategoryInfo, Payee, TransactionRow, TransactionTotal
+from ynab4 import Budget, CategoryBudget, CategoryInfo, PayeePage, TransactionRow, TransactionTotal
 
 
 @dataclass(frozen=True)
@@ -40,7 +40,7 @@ def create_server(path: str | Path):
 
     # FastMCP JSON-decodes strings for union types, turning the literal "null" into None.
     # Keep text filters typed as str and handle omitted or explicit null values at the boundary.
-    text_filters = {"account", "account_id", "payee", "payee_id", "category"}
+    text_filters = {"account", "account_id", "payee", "payee_id", "category", "search"}
 
     class StrictFastMCP(FastMCP):
         async def list_tools(self):
@@ -100,11 +100,18 @@ def create_server(path: str | Path):
         return Budget.open(path).list_categories()
 
     @server.tool(annotations=read_only)
-    def list_payees() -> list[Payee]:
+    def list_payees(
+        search: str = Field(default=None),
+        limit: Annotated[int, Field(ge=1, le=200, strict=True)] = 50,
+        offset: Annotated[int, Field(ge=0, strict=True)] = 0,
+    ) -> PayeePage:
         """List active payees, including those without posted transactions.
+        Search by part of a name, ignoring case. Omit search to browse all payees.
+        Rows are in result. Pass next_offset as offset with the same search to continue.
+        A null next_offset means the last page. Limit results to 1-200 rows (default 50).
         Use the returned id as payee_id or the unique name as payee in transaction queries.
         """
-        return list(Budget.open(path).payees)
+        return Budget.open(path).list_payees(search=search, limit=limit, offset=offset)
 
     @server.tool(annotations=read_only)
     def transactions(

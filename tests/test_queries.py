@@ -9,6 +9,28 @@ import pytest
 from ynab4 import Budget, CategoryBudget, SpecialCategory, TransactionTotal
 
 
+def test_payee_search_and_pagination(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["payees"].extend({"entityId": str(i), "name": f"Shop {i}"} for i in range(500))
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(query_budget)
+    first = saved.list_payees()
+    assert len(first.result) == first.next_offset == 50
+    assert first.result == list(saved.payees[:50])
+    matches = saved.list_payees(search="HOP", limit=200)
+    assert matches.next_offset == 200
+    assert matches.result[0].name == "Shop" and matches.result[-1].name == "Shop 198"
+    last = saved.list_payees(search="hop", offset=400, limit=200)
+    assert len(last.result) == 101 and last.next_offset is None
+    assert saved.list_payees(search="deleted").result == []
+    assert saved.list_payees(offset=600).next_offset is None
+    with pytest.raises(ValueError, match="Limit"):
+        saved.list_payees(limit=201)
+    with pytest.raises(ValueError, match="Offset"):
+        saved.list_payees(offset=-1)
+
+
 def test_transaction_totals(query_budget):
     saved = Budget.open(query_budget)
     day = date(2026, 12, 1)
