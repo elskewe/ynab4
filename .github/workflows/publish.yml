@@ -30,6 +30,10 @@ jobs:
   tests:
     needs: validate
     uses: ./.github/workflows/tests.yml
+    permissions:
+      contents: read
+      # The reusable coverage job requires this even when skipped on tag pushes.
+      id-token: write
     with:
       release-version: ${{ needs.validate.outputs.version }}
 
