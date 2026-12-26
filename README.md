@@ -5,7 +5,7 @@ The reader uses only the standard library and opens budget files read-only.
 
 ## Getting started
 
-Install from this directory with `uv pip install .`.
+Install from PyPI with `uv pip install ynab4`.
 
 ```python
 from datetime import date
@@ -83,4 +83,5 @@ File access errors and process check failures propagate to the caller.
 
 ## Development
 
+Install from this directory with `uv pip install .`.
 Run `uv run --locked pytest` against synthetic budgets and `uv build` to create the wheel and source distribution.
