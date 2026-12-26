@@ -11,7 +11,9 @@ from typing import Literal, Self
 
 from ynab4._records import active_records, records
 from ynab4.accounts import Account
-from ynab4.categories import INCOME_CATEGORIES, Category, CategoryBudget, SpecialCategory, read_categories
+from ynab4.categories import (
+    INCOME_CATEGORIES, Category, CategoryBudget, CategoryInfo, SpecialCategory, read_categories,
+)
 from ynab4.snapshot import read_snapshot
 from ynab4.transactions import Payee, Split, Transaction
 
@@ -66,6 +68,16 @@ class Budget:
     def categories(self) -> dict[str, str]:
         """Map active spending category IDs to their display names."""
         return {key: category.name for key, category in self._categories.items()}
+
+    def list_categories(self) -> list[CategoryInfo]:
+        """List spending categories and special transaction filters without calculating activity."""
+        categories = [
+            CategoryInfo(item.name, item.id, item.master_category)
+            for item in self._categories.values()
+        ]
+        categories.extend(CategoryInfo(label, key) for key, label in INCOME_CATEGORIES.items())
+        categories.extend(CategoryInfo(label) for label in SpecialCategory if label not in INCOME_CATEGORIES.values())
+        return categories
 
     def __repr__(self) -> str:
         """Summarize active records for the Python prompt and print()."""
@@ -241,7 +253,7 @@ def _resolve_category(value: str | None, names: dict[str, str]) -> str | None:
     if not matches:
         raise ValueError(f"Unknown YNAB category {value!r}.")
     if len(matches) > 1:
-        raise ValueError(f"Ambiguous YNAB category {value!r}. Use a category ID from monthly_budget.")
+        raise ValueError(f"Ambiguous YNAB category {value!r}. Use a category ID from list_categories.")
     return matches[0]
 
 

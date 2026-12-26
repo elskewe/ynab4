@@ -31,7 +31,7 @@ Missing or ambiguous names raise `ValueError`.
 
 ## Public API
 
-Import `Budget`, `Account`, `Payee`, `Transaction`, `Split`, `TransactionRow`, `CategoryAllocation`, `TransactionTotal`, `CategoryBudget`, `SpecialCategory` and `ensure_ynab_closed` from `ynab4`.
+Import `Budget`, `Account`, `Payee`, `Transaction`, `Split`, `TransactionRow`, `CategoryAllocation`, `TransactionTotal`, `CategoryInfo`, `CategoryBudget`, `SpecialCategory` and `ensure_ynab_closed` from `ynab4`.
 The supported API covers these exports and the methods and attributes documented here.
 Use `Budget.open()` to read a budget. The low-level `ynab4.snapshot.read_snapshot()` function and record factories are internal.
 
@@ -74,7 +74,7 @@ The default `account_scope="all"` includes on-budget and off-budget accounts.
 Use `account_scope="on_budget"` to match the accounts used by `monthly_budget()`, including accounts with a missing budget flag.
 Use `account_scope="off_budget"` for accounts explicitly marked off-budget.
 When combined with `account`, both filters must match.
-If multiple categories share a name, use the ID from `monthly_budget()`.
+If multiple categories share a name, use the ID from `list_categories()` or `monthly_budget()`.
 Ambiguous names raise `ValueError`.
 Category groups use IDs, so categories with the same name have separate totals.
 Category groups, category-filtered totals and monthly budget rows include `category_id` and `master_category`.
@@ -96,6 +96,8 @@ Each row includes the date, account, payee, clearing status and signed amounts.
 For example, filtering a 12.35 purchase split between 7.25 for food and 5.10 for books by food returns `amount=-7.25` and `transaction_amount=-12.35`.
 
 `Budget.categories` maps active spending category IDs to names.
+`budget.list_categories()` returns `CategoryInfo` rows with category names, IDs and master category names, plus special transaction filters.
+Use the category label for special filters without an ID.
 `monthly_budget()` returns one `CategoryBudget` per category for the calendar month containing the given date.
 Activity sums signed posted amounts from on-budget accounts. Available adds activity and budgeted amounts to the previous balance.
 Positive balances carry forward. Negative balances carry forward when YNAB marks overspending as `Confined`.
@@ -145,12 +147,15 @@ Each call reads the latest consistent saved snapshot. The server only reads budg
 | Tool | Inputs | Result |
 | --- | --- | --- |
 | `list_accounts` | None | Active account names, IDs, budget status and visibility, including hidden accounts |
+| `list_categories` | None | Active spending categories with IDs and master names, plus special transaction filters |
+| `list_payees` | None | Active payee names and IDs, including payees without posted activity |
 | `transactions` | Optional `account`, `account_scope`, `category`, `payee`, `start`, `end`, `group_by` | Posted transaction counts and signed totals, optionally grouped by account, category or payee |
 | `list_transactions` | Same filters as `transactions`, plus `order` and `limit` | Individual posted entries with matching category allocations, ordered by date |
 | `account_balances` | Optional `account` and `through` | Budget status, cleared and working balances for one or all active accounts |
 | `monthly_budget` | Required `month` in `YYYY-MM` format | Budgeted, activity and available amounts per spending category |
 
 Call `list_accounts` to discover the exact names to use in the `account` filter.
+Use the `name` from `list_payees` for the `payee` filter and the `category_id` from `list_categories` for the `category` filter.
 The `on_budget` and `hidden` flags are `null` when absent from the snapshot.
 Use inclusive `YYYY-MM-DD` dates and exact names. Category filters also accept IDs.
 The structured response contains a `result` array with monetary amounts encoded as decimal strings.

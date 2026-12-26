@@ -25,6 +25,13 @@ INCOME_CATEGORIES = {
 
 
 @dataclass(frozen=True)
+class CategoryInfo:
+    category: str
+    category_id: str | None = None
+    master_category: str | None = None
+
+
+@dataclass(frozen=True)
 class CategoryBudget:
     category: str
     budgeted: Decimal

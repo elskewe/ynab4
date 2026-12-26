@@ -6,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
 
-from ynab4 import Budget, CategoryBudget, TransactionRow, TransactionTotal
+from ynab4 import Budget, CategoryBudget, CategoryInfo, Payee, TransactionRow, TransactionTotal
 
 
 @dataclass(frozen=True)
@@ -51,6 +51,20 @@ def create_server(path: str | Path):
         ]
 
     @server.tool(annotations=read_only)
+    def list_categories() -> list[CategoryInfo]:
+        """List active spending categories and special transaction filters without a date range.
+        Use category_id when available, especially for duplicate names. Otherwise use the category label.
+        """
+        return Budget.open(path).list_categories()
+
+    @server.tool(annotations=read_only)
+    def list_payees() -> list[Payee]:
+        """List active payees, including those without posted transactions.
+        Use the exact name in the payee filter of transactions and list_transactions.
+        """
+        return list(Budget.open(path).payees)
+
+    @server.tool(annotations=read_only)
     def transactions(
         account: str | None = None,
         category: str | None = None,
@@ -61,12 +75,12 @@ def create_server(path: str | Path):
         account_scope: Literal["all", "on_budget", "off_budget"] = "all",
     ) -> list[TransactionTotal]:
         """Count posted transactions and sum signed amounts. Use exact names and inclusive YYYY-MM-DD dates.
-        Call list_accounts to discover account names.
+        Call list_accounts, list_categories and list_payees to discover filters.
         The default account_scope "all" includes off-budget accounts.
         Use "on_budget" to match monthly_budget, including accounts with a missing flag.
         Use "off_budget" for accounts explicitly marked off-budget.
         Group by account, category or payee, or omit grouping for one total.
-        Filter by a unique category name or a category ID from monthly_budget.
+        Filter by a unique category name or a category ID from list_categories.
         Category groups use IDs and count only matching parts of splits.
         """
         return Budget.open(path).transaction_totals(
@@ -86,6 +100,7 @@ def create_server(path: str | Path):
         limit: Annotated[int, Field(ge=1, le=200, strict=True)] = 50,
     ) -> list[TransactionRow]:
         """List posted transactions by date, newest first by default. Use the same filters as transactions.
+        Call list_accounts, list_categories and list_payees to discover filters.
         Use exact account and payee names, a unique category name or ID, and inclusive YYYY-MM-DD dates.
         The default account_scope includes off-budget accounts. Limit results to 1-200 rows (default 50).
         Each row represents one purchase or other entry. With a category filter, amount and allocations

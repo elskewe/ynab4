@@ -34,6 +34,10 @@ def budget(tmp_path):
 def query_budget(budget):
     snapshot = budget / "data/device/Budget.yfull"
     data = json.loads(snapshot.read_text())
+    data["payees"].extend([
+        {"entityId": "p2", "name": "Unused"},
+        {"entityId": "p3", "name": "Deleted", "isTombstone": True},
+    ])
     data["masterCategories"] = [{
         "type": "OUTFLOW",
         "name": "Everyday",

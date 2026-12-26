@@ -72,7 +72,8 @@ def test_stdio_queries(query_budget, use_env, executable):
             await session.initialize()
             tools = (await session.list_tools()).tools
             assert {tool.name for tool in tools} == {
-                "list_accounts", "transactions", "list_transactions", "account_balances", "monthly_budget",
+                "list_accounts", "list_categories", "list_payees", "transactions", "list_transactions",
+                "account_balances", "monthly_budget",
             }
             assert all(tool.annotations.readOnlyHint for tool in tools)
 
@@ -85,6 +86,19 @@ def test_stdio_queries(query_budget, use_env, executable):
                 {"account": "Checking", "account_id": "a", "on_budget": None, "hidden": None},
                 {"account": "Tracking", "account_id": "b", "on_budget": False, "hidden": None},
             ]
+            assert await query("list_payees") == [
+                {"id": "p", "name": "Shop"},
+                {"id": "p2", "name": "Unused"},
+            ]
+            assert await query("list_transactions", payee="Unused") == []
+            categories = await query("list_categories")
+            assert categories[:2] == [
+                {"category": "Food", "category_id": "food", "master_category": "Everyday"},
+                {"category": "Books", "category_id": "books", "master_category": "Everyday"},
+            ]
+            assert {row["category"] for row in categories[2:]} == {
+                "Income for this month", "Income for next month", "Transfer", "Off-budget", "Uncategorized",
+            }
             assert await query(
                 "transactions", account="Checking", category="Food", payee="Shop",
                 start="2026-12-01", end="2026-12-01",

@@ -60,6 +60,13 @@ def test_list_transactions(query_budget):
         saved.list_transactions(order="invalid")
 
 
+def test_discovered_categories_are_valid_filters(query_budget):
+    saved = Budget.open(query_budget)
+    for row in saved.list_categories():
+        category = row.category_id or row.category
+        assert saved.transaction_totals(category=category)[0].count == len(saved.list_transactions(category=category))
+
+
 def test_transaction_account_scope(query_budget):
     saved = Budget.open(query_budget)
     assert saved.transaction_totals(account_scope="on_budget", group_by="account") == [
