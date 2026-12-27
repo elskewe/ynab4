@@ -12,6 +12,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("tag")
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--notes", action="store_true")
     args = parser.parse_args()
 
     if not re.fullmatch(r"v(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", args.tag):
@@ -33,6 +34,9 @@ def main():
     if f"## [{version}]" in body:
         parser.error(f"Version {version} already appears in CHANGELOG.md")
 
+    if args.notes:
+        print(notes.strip())
+        return
     if args.check:
         print(version)
         return
