@@ -5,14 +5,17 @@
 Read saved budgets from the YNAB 4 desktop application in Python or through an MCP client.
 Both options read local files without changing your budget.
 
-Use the budget folder containing `Budget.ymeta`. For the latest balances, sync and close YNAB before reading. Changes still in memory or awaiting sync may be missing.
+Use the budget folder containing `Budget.ymeta`.
+For the latest balances, sync and close YNAB before reading.
+Changes still in memory or awaiting sync may be missing.
 
 ## Python
 
 I aim to keep the Python API stable, but minor releases in the 0.x series may introduce breaking changes.
 The [changelog](CHANGELOG.md) will list any breaking changes.
 
-Install with `uv pip install ynab4`. The library requires Python 3.11 or later and uses only the standard library.
+The library requires Python 3.11 or later and uses only the standard library.
+Run `python -m pip install ynab4` to install the library.
 
 ```python
 from ynab4 import Budget
@@ -30,12 +33,50 @@ See the [Python API reference](docs/python.md) for scheduled payments, transacti
 
 ## MCP server
 
-Install the optional server with `uv pip install "ynab4[mcp]"`. In your MCP client, configure a stdio server with these settings.
+We recommend `uvx` for MCP setup, but it's optional.
 
-- **Command** `ynab4-mcp` or the full path to the installed executable
-- **Argument** The absolute path to your budget folder
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/).
+2. Find your budget folder and copy its full path.
+   Choose the folder that contains `Budget.ymeta`.
+   It usually is called something like `BudgetName~458DEA32.ynab4`
+3. In your app's MCP settings, add a local server named `ynab4`.
+   Select **stdio** if asked for the connection type.
+   Enter `uvx` as the command and add these four arguments in order, one per field.
+   Replace the last argument with your folder path, keeping it together even if it contains spaces.
 
-You can also set `YNAB4_BUDGET` in the server environment. The command-line argument takes precedence. Each tool reads a fresh snapshot of the saved budget.
+   ```text
+   --from
+   ynab4[mcp]
+   ynab4-mcp
+   C:\Users\<name>\Documents\BudgetName~458DEA32.ynab4
+   ```
+
+   If your app uses a JSON configuration file with an `mcpServers` section, use this example.
+   Double each backslash in Windows paths.
+   On macOS, use a path like `/Users/<name>/Documents/BudgetName~458DEA32.ynab4`.
+   On Linux, use a path like `/home/<name>/Documents/BudgetName~458DEA32.ynab4`.
+
+   ```json
+   {
+     "mcpServers": {
+       "ynab4": {
+         "command": "uvx",
+         "args": ["--from", "ynab4[mcp]", "ynab4-mcp", "C:\\Users\\Alex\\Documents\\My Budget.ynab4"]
+       }
+     }
+   }
+   ```
+
+4. Save the settings, restart the app and ask “Which accounts are in my YNAB 4 budget?”
+   If the app can't find `uvx`, run `where.exe uvx` on Windows or `which uvx` on macOS or Linux and use the full executable path as the command.
+
+To install the server without `uvx`, run `python -m pip install "ynab4[mcp]"` or `uv tool install "ynab4[mcp]"`.
+In step 3, use `ynab4-mcp` as the command and the full budget folder path as its only argument.
+If your app can't find `ynab4-mcp`, use the full path to the executable as the command.
+
+You can also set `YNAB4_BUDGET` in the server environment.
+The command-line argument takes precedence.
+Each tool reads a fresh snapshot of the saved budget.
 
 | Tool | What you can do |
 | --- | --- |
@@ -51,6 +92,8 @@ You can also set `YNAB4_BUDGET` in the server environment. The command-line argu
 
 ## Development
 
-Run `uv run --locked pytest` for the library tests or `uv run --locked --extra mcp pytest` to include MCP integration tests. Both use synthetic budgets. Build the package with `uv build`.
+Run `uv run --locked pytest` for the library tests or `uv run --locked --extra mcp pytest` to include MCP integration tests.
+Both use synthetic budgets.
+Build the package with `uv build`.
 
 See the [changelog](CHANGELOG.md) for release notes and the [release guide](docs/releasing.md) for PyPI setup and publishing.

@@ -7,7 +7,8 @@ The [changelog](../CHANGELOG.md) will list any breaking changes.
 
 Import `Budget`, `Account`, `Payee`, `PayeePage`, `Transaction`, `Split`, `TransactionRow`, `TransactionPage`, `CategoryAllocation`, `TransactionTotal`, `TransactionTotalPage`, `CategoryInfo`, `CategoryBudget`, `SpecialCategory` and `ensure_ynab_closed` from `ynab4`.
 The supported API covers these exports and the methods and attributes documented here.
-Use `Budget.open()` to read a budget. The low-level `ynab4.snapshot.read_snapshot()` function and record factories are internal.
+Use `Budget.open()` to read a budget.
+The low-level `ynab4.snapshot.read_snapshot()` function and record factories are internal.
 
 ## Transactions
 
@@ -36,8 +37,10 @@ Use `include_deleted=True` to inspect deleted entries.
 For records containing only an import ID, `fitid` is available and `date` and `amount` are `None`.
 
 Use `budget.list_payees(search="shop")` to find active payees whose names contain the search text, ignoring case.
-The returned `PayeePage` contains payees in `result` in snapshot order. The default limit is 50 and the maximum is 200.
-Pass `next_offset` as `offset` with the same search to continue. A value of `None` marks the last page.
+The returned `PayeePage` contains payees in `result` in snapshot order.
+The default limit is 50 and the maximum is 200.
+Pass `next_offset` as `offset` with the same search to continue.
+A value of `None` marks the last page.
 
 ## Transaction totals and monthly budgets
 
@@ -75,7 +78,8 @@ These fields are `None` when the corresponding information is unavailable.
 Use `SpecialCategory` for income, transfers and entries without a spending category.
 For example, `budget.transaction_totals(category=SpecialCategory.OFF_BUDGET)` selects uncategorized entries from off-budget accounts without a transfer target.
 Transfers with a spending category use that category.
-Both date boundaries are inclusive. Group by `account`, `category` or `payee`, or omit `group_by` for one total.
+Both date boundaries are inclusive.
+Group by `account`, `category` or `payee`, or omit `group_by` for one total.
 Python returns all groups by default.
 Set `limit` to 1–200 to page through groups and pass `page.next_offset` as `offset` with the same query until it is `None`.
 The default `order="snapshot"` follows first appearance.
@@ -85,16 +89,21 @@ Without grouping, the total includes all matches and `offset` must be zero.
 Account and payee groups use IDs and include the display name in `group` and the ID in `account_id` or `payee_id`.
 Entries without a resolved payee share a group with both fields set to `None`.
 For splits, each group counts the parent once and sums only the matching parts.
-`Transaction.category_id` stores the parent category ID. Each active `Split` in `Transaction.splits` has a `category_id` and an `amount`.
+`Transaction.category_id` stores the parent category ID.
+Each active `Split` in `Transaction.splits` has a `category_id` and an `amount`.
 The `is_transfer` flag on a transaction or split identifies entries with a target account.
-The `target_account_id` field identifies the other account on that entry. On an incoming transfer it identifies the source.
+The `target_account_id` field identifies the other account on that entry.
+On an incoming transfer it identifies the source.
 `Transaction.allocations()` combines amounts by category ID.
 
 `budget.list_transactions()` uses the same filters as `transaction_totals()` and returns one `TransactionRow` per matching posted entry.
-The default is the 50 newest matches. Set `order="oldest"` for ascending dates and `limit` to an integer from 1 to 200.
-Set `offset` to the number of ordered matches to skip. The default is zero.
+The default is the 50 newest matches.
+Set `order="oldest"` for ascending dates and `limit` to an integer from 1 to 200.
+Set `offset` to the number of ordered matches to skip.
+The default is zero.
 The returned `TransactionPage` is a list of rows with a `next_offset` attribute.
-Pass `page.next_offset` as `offset` with the same filters and order until `next_offset` is `None`. Entries on the same day retain their snapshot order.
+Pass `page.next_offset` as `offset` with the same filters and order until `next_offset` is `None`.
+Entries on the same day retain their snapshot order.
 Each row includes the date, account and payee names and IDs, clearing status and signed amounts.
 `transaction_amount` covers the entire entry.
 `amount` sums the matching parts, which `allocations` lists by category and target account.
@@ -103,8 +112,10 @@ A split can have multiple targets even when the parent has none.
 For example, filtering a 12.35 purchase split between 7.25 for food and 5.10 for books by food returns `amount=-7.25` and `transaction_amount=-12.35`.
 
 Use `budget.list_transactions(scheduled=True, order="oldest")` to list saved schedules in date order.
-The same pagination and filters apply except for `cleared`, which is only available for posted entries. Each schedule appears once on its saved date.
-The `frequency` field holds the saved recurrence label when available. It is `None` for posted transactions.
+The same pagination and filters apply except for `cleared`, which is only available for posted entries.
+Each schedule appears once on its saved date.
+The `frequency` field holds the saved recurrence label when available.
+It is `None` for posted transactions.
 
 `Budget.categories` maps active spending category IDs to names.
 `budget.list_categories()` returns `CategoryInfo` rows with category names, IDs and master category names, plus special transaction filters.
@@ -112,8 +123,10 @@ Use `ynab4:transfer`, `ynab4:off-budget` or `ynab4:uncategorized` as the `catego
 These IDs appear in category listings, totals and allocations.
 The corresponding `SpecialCategory` members also select these filters when names overlap.
 `monthly_budget()` returns one `CategoryBudget` per category for the calendar month containing the given date.
-Activity sums signed posted amounts from on-budget accounts. Available adds activity and budgeted amounts to the previous balance.
-Positive balances carry forward. Negative balances carry forward when YNAB marks overspending as `Confined`.
+Activity sums signed posted amounts from on-budget accounts.
+Available adds activity and budgeted amounts to the previous balance.
+Positive balances carry forward.
+Negative balances carry forward when YNAB marks overspending as `Confined`.
 
 `Budget.posted_date_range()` returns the earliest and latest dated posted transactions across active accounts as a pair of dates.
 It returns `None` if there are no dated posted transactions.
@@ -125,14 +138,17 @@ Both dates are optional. `budget.net_worth()` covers every month from the first 
 Omitting just `start` or `end` uses the corresponding boundary of that history.
 If the budget has no dated posted transactions, an open-ended query returns an empty list.
 
-The month of `start` determines the first row. The day of `start` matters only when checking that `start` is on or before `end`.
+The month of `start` determines the first row.
+The day of `start` matters only when checking that `start` is on or before `end`.
 Each balance includes all earlier posted transactions, including those before `start`.
 The cutoff is the last day of each month, except for the final row, which uses the exact `end` date inclusively.
 For example, `budget.net_worth(date(2026, 11, 15), date(2026, 12, 15))` returns balances through November 30 and December 15.
 
 The report uses working balances for all active accounts, including hidden and off-budget accounts.
-The `assets` field sums positive balances. The `liabilities` field sums the absolute values of negative balances.
-All three amounts are `Decimal` values. The `net_worth` field equals assets minus liabilities.
+The `assets` field sums positive balances.
+The `liabilities` field sums the absolute values of negative balances.
+All three amounts are `Decimal` values.
+The `net_worth` field equals assets minus liabilities.
 
 ## Account balances
 
@@ -159,6 +175,7 @@ Edits still in memory or awaiting cloud synchronization may be missing.
 For current balances, synchronize and close YNAB before reading.
 
 On Windows, `Budget.open(path, require_closed=True)` calls `ensure_ynab_closed()` before reading.
-You can also call `ensure_ynab_closed()` directly. It uses `tasklist` and raises `ValueError` if `YNAB 4.exe` is running.
+You can also call `ensure_ynab_closed()` directly.
+It uses `tasklist` and raises `ValueError` if `YNAB 4.exe` is running.
 On other platforms, close the application yourself.
 File access errors and process check failures propagate to the caller.
