@@ -1,9 +1,10 @@
 """Query a consistent local YNAB 4 snapshot."""
 
+from calendar import monthrange
 from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from heapq import nlargest, nsmallest
 from pathlib import Path
@@ -19,6 +20,14 @@ from ynab4.transactions import Payee, Split, Transaction
 
 
 _Entity = TypeVar("_Entity", Account, Payee)
+
+
+@dataclass(frozen=True)
+class NetWorth:
+    through: date
+    assets: Decimal
+    liabilities: Decimal
+    net_worth: Decimal
 
 
 @dataclass
@@ -336,6 +345,56 @@ class Budget:
                         allocations[key] += part.amount
                 if allocations:
                     yield _TransactionMatch(account=current, transaction=entry, allocations=allocations)
+
+    def net_worth(self, start: date | None = None, end: date | None = None) -> list[NetWorth]:
+        """Return monthly net worth across all active accounts.
+
+        The month of start selects the first row. Each balance includes prior history
+        through month-end, with the final balance capped at the inclusive end date.
+        """
+        bounds = self._monthly_report_dates(start, end)
+        if bounds is None:
+            return []
+        start, end = bounds
+        rows = []
+        month = start.replace(day=1)
+        while True:
+            through = min(end, month.replace(day=monthrange(month.year, month.month)[1]))
+            assets = liabilities = Decimal(0)
+            for account in self.accounts:
+                balance = account.working_balance(through=through)
+                if balance < 0:
+                    liabilities -= balance
+                else:
+                    assets += balance
+            rows.append(NetWorth(through, assets, liabilities, assets - liabilities))
+            if through == end:
+                return rows
+            month = through + timedelta(days=1)
+
+    def _monthly_report_dates(self, start: date | None, end: date | None) -> tuple[date, date] | None:
+        """Default missing dates to the first and last months of posted history."""
+        if start is not None and end is not None:
+            if start > end:
+                raise ValueError("Start date must be on or before end date.")
+            return start, end
+
+        history = self.posted_date_range()
+        if history is None:
+            return None
+        first, last = history
+        start = start or first.replace(day=1)
+        if end is None:
+            end = last.replace(day=monthrange(last.year, last.month)[1])
+        return (start, end) if start <= end else None
+
+    def posted_date_range(self) -> tuple[date, date] | None:
+        """Return the earliest and latest dated posted entries across active accounts."""
+        dates = [
+            entry.date for account in self.accounts for entry in account.transactions()
+            if entry.date is not None
+        ]
+        return (min(dates), max(dates)) if dates else None
 
     def monthly_budget(self, month: date) -> list[CategoryBudget]:
         """Return category amounts for the calendar month containing the given date."""

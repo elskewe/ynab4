@@ -7,7 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
 
-from ynab4 import Budget, CategoryBudget, CategoryInfo, PayeePage, TransactionRow, TransactionTotal
+from ynab4 import Budget, CategoryBudget, CategoryInfo, NetWorth, PayeePage, TransactionRow, TransactionTotal
 
 
 @dataclass(frozen=True)
@@ -271,5 +271,16 @@ def create_server(path: str | Path):
         Each row includes the category ID and master category name. Available includes carryover.
         """
         return Budget.open(path).monthly_budget(date.fromisoformat(f"{month}-01"))
+
+    @server.tool(annotations=read_only)
+    def net_worth(start: date | None = None, end: date | None = None) -> list[NetWorth]:
+        """Get monthly assets, liabilities and net worth for the full posted transaction history.
+        Optional start and end dates (YYYY-MM-DD) default to the first and last months with posted entries.
+        The month of start selects the first row. Each row includes prior history through month-end.
+        The final row uses the exact end date, inclusive.
+        Uses working balances for all active accounts, including hidden and off-budget accounts.
+        Assets sum positive balances. Liabilities are positive amounts owed. Net worth is assets minus liabilities.
+        """
+        return Budget.open(path).net_worth(start, end)
 
     return server

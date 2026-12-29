@@ -112,6 +112,25 @@ The corresponding `SpecialCategory` members also select these filters when names
 Activity sums signed posted amounts from on-budget accounts. Available adds activity and budgeted amounts to the previous balance.
 Positive balances carry forward. Negative balances carry forward when YNAB marks overspending as `Confined`.
 
+`Budget.posted_date_range()` returns the earliest and latest dated posted transactions across active accounts as a pair of dates.
+It returns `None` if there are no dated posted transactions.
+
+## Net worth
+
+`Budget.net_worth(start, end)` returns one `NetWorth` row per calendar month in the inclusive date range.
+Both dates are optional. `budget.net_worth()` covers every month from the first through the last dated posted transaction.
+Omitting just `start` or `end` uses the corresponding boundary of that history.
+If the budget has no dated posted transactions, an open-ended query returns an empty list.
+
+The month of `start` determines the first row. The day of `start` matters only when checking that `start` is on or before `end`.
+Each balance includes all earlier posted transactions, including those before `start`.
+The cutoff is the last day of each month, except for the final row, which uses the exact `end` date inclusively.
+For example, `budget.net_worth(date(2026, 11, 15), date(2026, 12, 15))` returns balances through November 30 and December 15.
+
+The report uses working balances for all active accounts, including hidden and off-budget accounts.
+The `assets` field sums positive balances. The `liabilities` field sums the absolute values of negative balances.
+All three amounts are `Decimal` values. The `net_worth` field equals assets minus liabilities.
+
 ## Account balances
 
 `Account.cleared_balance()` sums cleared and reconciled entries.

@@ -6,7 +6,47 @@ from decimal import Decimal
 
 import pytest
 
-from ynab4 import Budget, CategoryBudget, SpecialCategory, TransactionTotal
+from ynab4 import Budget, CategoryBudget, NetWorth, SpecialCategory, TransactionTotal
+
+
+def test_net_worth_default_dates(query_budget):
+    saved = Budget.open(query_budget)
+    assert saved.posted_date_range() == (date(2026, 11, 30), date(2026, 12, 2))
+    november, december = date(2026, 11, 30), date(2026, 12, 31)
+    history = saved.net_worth()
+    assert [row.through for row in history] == [november, december]
+    assert saved.net_worth(start=december) == history[1:]
+    assert saved.net_worth(end=november) == history[:1]
+    assert saved.net_worth(start=date(2027, 1, 1)) == []
+
+
+def test_net_worth_empty_budget(budget):
+    snapshot = budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["transactions"] = []
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(budget)
+    assert saved.posted_date_range() is None
+    assert saved.net_worth() == []
+
+
+def test_net_worth(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["accounts"][0]["hidden"] = True
+    data["transactions"].append({
+        "accountId": "a", "entityType": "transaction", "date": "2026-11-01", "amount": 200, "cleared": "Cleared",
+    })
+    data["transactions"].append({**data["transactions"][-1], "date": "2027-01-16"})
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(query_budget)
+    start, end = date(2026, 12, 15), date(2027, 1, 15)
+    assert saved.net_worth(start, end) == [
+        NetWorth(date(2026, 12, 31), Decimal("175.65"), Decimal(100), Decimal("75.65")),
+        NetWorth(end, Decimal("175.65"), Decimal(100), Decimal("75.65")),
+    ]
+    with pytest.raises(ValueError, match="Start date"):
+        saved.net_worth(end, start)
 
 
 def test_payee_search_and_pagination(query_budget):
