@@ -9,6 +9,9 @@ Use the budget folder containing `Budget.ymeta`. For the latest balances, sync a
 
 ## Python
 
+I aim to keep the Python API stable, but minor releases in the 0.x series may introduce breaking changes.
+The [changelog](CHANGELOG.md) will list any breaking changes.
+
 Install with `uv pip install ynab4`. The library requires Python 3.11 or later and uses only the standard library.
 
 ```python

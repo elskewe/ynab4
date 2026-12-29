@@ -2,6 +2,9 @@
 
 ## Public API
 
+I aim to keep the Python API stable, but minor releases in the 0.x series may introduce breaking changes.
+The [changelog](../CHANGELOG.md) will list any breaking changes.
+
 Import `Budget`, `Account`, `Payee`, `PayeePage`, `Transaction`, `Split`, `TransactionRow`, `TransactionPage`, `CategoryAllocation`, `TransactionTotal`, `TransactionTotalPage`, `CategoryInfo`, `CategoryBudget`, `SpecialCategory` and `ensure_ynab_closed` from `ynab4`.
 The supported API covers these exports and the methods and attributes documented here.
 Use `Budget.open()` to read a budget. The low-level `ynab4.snapshot.read_snapshot()` function and record factories are internal.
