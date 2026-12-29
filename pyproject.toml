@@ -2,6 +2,13 @@
 name = "ynab4"
 version = "0.2.0"
 description = "Read local YNAB 4 budget snapshots in Python."
+keywords = ["ynab", "ynab4", "budget", "personal finance", "mcp"]
+classifiers = [
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Office/Business :: Financial",
+]
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -17,6 +24,9 @@ ynab4-mcp = "ynab4.mcp.cli:main"
 
 [project.urls]
 Repository = "https://github.com/elskewe/ynab4"
+Documentation = "https://github.com/elskewe/ynab4#readme"
+Issues = "https://github.com/elskewe/ynab4/issues"
+Changelog = "https://github.com/elskewe/ynab4/blob/main/CHANGELOG.md"
 
 [dependency-groups]
 dev = ["coverage>=7.10", "pytest>=7.4"]
