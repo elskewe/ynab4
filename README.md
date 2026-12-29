@@ -5,7 +5,9 @@
 Read saved budgets from the YNAB 4 desktop application in Python or through an MCP client.
 Both options read local files without changing your budget.
 
-Use the budget folder containing `Budget.ymeta`. For the latest balances, sync and close YNAB before reading. Changes still in memory or awaiting sync may be missing.
+Use the budget folder containing `Budget.ymeta`.
+For the latest balances, sync and close YNAB before reading.
+Changes still in memory or awaiting sync may be missing.
 
 ## Python
 
@@ -72,7 +74,9 @@ To install the server without `uvx`, run `python -m pip install "ynab4[mcp]"` or
 In step 3, use `ynab4-mcp` as the command and the full budget folder path as its only argument.
 If your app can't find `ynab4-mcp`, use the full path to the executable as the command.
 
-You can also set `YNAB4_BUDGET` in the server environment. The command-line argument takes precedence. Each tool reads a fresh snapshot of the saved budget.
+You can also set `YNAB4_BUDGET` in the server environment.
+The command-line argument takes precedence.
+Each tool reads a fresh snapshot of the saved budget.
 
 | Tool | What you can do |
 | --- | --- |
@@ -88,6 +92,8 @@ You can also set `YNAB4_BUDGET` in the server environment. The command-line argu
 
 ## Development
 
-Run `uv run --locked pytest` for the library tests or `uv run --locked --extra mcp pytest` to include MCP integration tests. Both use synthetic budgets. Build the package with `uv build`.
+Run `uv run --locked pytest` for the library tests or `uv run --locked --extra mcp pytest` to include MCP integration tests.
+Both use synthetic budgets.
+Build the package with `uv build`.
 
 See the [changelog](CHANGELOG.md) for release notes and the [release guide](docs/releasing.md) for PyPI setup and publishing.

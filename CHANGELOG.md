@@ -10,19 +10,25 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 
 ### Added
 
-- Get monthly assets, liabilities and net worth with `Budget.net_worth()` or the MCP `net_worth` tool. Both cover the full posted transaction history by default and accept optional start and end dates.
+- Get monthly assets, liabilities and net worth with `Budget.net_worth()` or the MCP `net_worth` tool.
+  Both cover the full posted transaction history by default and accept optional start and end dates.
 - Use `Budget.posted_date_range()` to find the first and last posted transaction dates across active accounts.
 
 ## [0.1.0] - 2026-12-26
 
 ### Added
 
-- Read saved YNAB 4 budgets with `Budget.open()` on Python 3.11 or later. The library uses only the standard library and opens budgets read-only.
-- Look up accounts, categories and payees. Search payees by name and page through the results.
-- Review posted and scheduled transactions, including transfers and category splits. Filter posted entries by date, account, category, payee or clearing status.
-- Group transaction counts and totals by account, category or payee. Check monthly budgeted, spent and available amounts by category.
+- Read saved YNAB 4 budgets with `Budget.open()` on Python 3.11 or later.
+  The library uses only the standard library and opens budgets read-only.
+- Look up accounts, categories and payees.
+  Search payees by name and page through the results.
+- Review posted and scheduled transactions, including transfers and category splits.
+  Filter posted entries by date, account, category, payee or clearing status.
+- Group transaction counts and totals by account, category or payee.
+  Check monthly budgeted, spent and available amounts by category.
 - Calculate cleared and working balances as of a given date and check for later cleared entries during reconciliation.
-- Install `ynab4[mcp]` to query saved budgets through the `ynab4-mcp` stdio server. Each tool reads a fresh snapshot.
+- Install `ynab4[mcp]` to query saved budgets through the `ynab4-mcp` stdio server.
+  Each tool reads a fresh snapshot.
 
 [unreleased]: https://github.com/elskewe/ynab4/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/elskewe/ynab4/compare/v0.1.0...v0.2.0
