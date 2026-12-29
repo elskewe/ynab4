@@ -1,6 +1,9 @@
 # ynab4
 
-[![Coverage](https://codecov.io/gh/elskewe/ynab4/branch/master/graph/badge.svg)](https://codecov.io/gh/elskewe/ynab4)
+[![PyPI version](https://img.shields.io/pypi/v/ynab4)](https://pypi.org/project/ynab4/)
+[![Python versions](https://img.shields.io/pypi/pyversions/ynab4)](https://pypi.org/project/ynab4/)
+[![Tests](https://github.com/elskewe/ynab4/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/elskewe/ynab4/actions/workflows/tests.yml)
+[![Coverage](https://codecov.io/gh/elskewe/ynab4/branch/main/graph/badge.svg)](https://codecov.io/gh/elskewe/ynab4)
 
 Read saved budgets from the YNAB 4 desktop application in Python or through an MCP client.
 Both options read local files without changing your budget.
