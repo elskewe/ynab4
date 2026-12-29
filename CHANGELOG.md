@@ -6,6 +6,11 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 
 ## [Unreleased]
 
+### Added
+
+- Get monthly assets, liabilities and net worth with `Budget.net_worth()` or the MCP `net_worth` tool. Both cover the full posted transaction history by default and accept optional start and end dates.
+- Use `Budget.posted_date_range()` to find the first and last posted transaction dates across active accounts.
+
 ## [0.1.0] - 2026-12-26
 
 ### Added

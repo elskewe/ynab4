@@ -84,7 +84,7 @@ def test_stdio_queries(query_budget, use_env, executable):
             tools = (await session.list_tools()).tools
             assert {tool.name for tool in tools} == {
                 "list_accounts", "list_categories", "list_payees", "transactions", "list_transactions",
-                "account_balances", "monthly_budget", "list_scheduled_transactions",
+                "account_balances", "monthly_budget", "list_scheduled_transactions", "net_worth",
             }
             assert all(tool.annotations.readOnlyHint for tool in tools)
             assert all(tool.inputSchema["additionalProperties"] is False for tool in tools)
@@ -263,6 +263,14 @@ def test_stdio_queries(query_budget, use_env, executable):
             assert (await session.call_tool("account_balances", {"reject_later_cleared": True})).isError
             assert await query("account_balances", account="Checking") == [
                 {"account": "Checking", "account_id": "a", "on_budget": None, "cleared": "-22.35", "working": "-24.35"},
+            ]
+            history = await query("net_worth")
+            assert [row["through"] for row in history] == ["2026-11-30", "2026-12-31"]
+            assert await query("net_worth", start="2026-12-01") == history[1:]
+            assert await query("net_worth", end="2026-11-30") == history[:1]
+            assert await query("net_worth", start="2026-11-30", end="2026-12-01") == [
+                {"through": "2026-11-30", "assets": "0", "liabilities": "10", "net_worth": "-10"},
+                {"through": "2026-12-01", "assets": "0", "liabilities": "122.35", "net_worth": "-122.35"},
             ]
             assert await query("monthly_budget", month="2026-12") == [
                 {

@@ -9,6 +9,9 @@ Use the budget folder containing `Budget.ymeta`. For the latest balances, sync a
 
 ## Python
 
+I aim to keep the Python API stable, but minor releases in the 0.x series may introduce breaking changes.
+The [changelog](CHANGELOG.md) will list any breaking changes.
+
 Install with `uv pip install ynab4`. The library requires Python 3.11 or later and uses only the standard library.
 
 ```python
@@ -40,6 +43,7 @@ You can also set `YNAB4_BUDGET` in the server environment. The command-line argu
 | `list_categories` | Browse spending categories and their parent groups. |
 | `list_payees` | Find payees, including those with no posted transactions. |
 | `account_balances` | Check cleared and working balances, including past balances. |
+| `net_worth` | Get monthly assets, liabilities and net worth across all active accounts. Defaults to full history. Optionally set `start` and `end` as YYYY-MM-DD dates. |
 | `list_transactions` | Review individual purchases, payments and category splits. |
 | `list_scheduled_transactions` | Review scheduled payments and their saved dates. |
 | `transactions` | Compare transaction counts and totals by account, category or payee. |
