@@ -173,6 +173,24 @@ The `liabilities` field sums the absolute values of negative balances.
 All three amounts are `Decimal` values.
 The `net_worth` field equals assets minus liabilities.
 
+### Net worth breakdown
+
+`budget.net_worth_breakdown(start, end)` returns one `NetWorthBreakdown` per month across all active accounts.
+Both dates are inclusive and default to the full posted history.
+Use `aggregate=True` for a single breakdown of the selected period.
+
+`income_minus_expenses` subtracts on-budget spending net of refunds from on-budget income.
+Expenses include uncategorized spending.
+Each entry in `off_budget` shows an account's net change excluding transfers and starting balances.
+`starting_balances` lists entries with the payee `Starting Balance` by account.
+Transfers between accounts cancel out.
+
+Add `income_minus_expenses` and the effects in `off_budget` and `starting_balances` to get `change`.
+This equals `closing_net_worth` minus `opening_net_worth`.
+Each `AccountEffect` gives the account ID, name and signed effect.
+The report matches the payee name `Starting Balance` ignoring case.
+Use `transaction_totals` or `list_transactions` with the account ID and date range to inspect individual contributions.
+
 ## Liquidity buffer
 
 `budget.liquidity_buffer(through=date(2027, 1, 15), months=3)` compares working balances through January 15 with average monthly expenses from October through December, including months with zero spending.

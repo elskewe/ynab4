@@ -71,6 +71,10 @@ def test_stdio_queries(query_budget, use_env, executable):
     data = json.loads(snapshot.read_text())
     data["transactions"][0]["categoryId"] = "old"
     data["transactions"][1]["subTransactions"][2]["targetAccountId"] = "b"
+    data["transactions"].append({
+        "entityType": "transaction", "date": "2026-12-01", "cleared": "Cleared",
+        "accountId": "b", "targetAccountId": "a", "amount": 5.1,
+    })
     data["payees"][1]["name"] = "null"
     snapshot.write_text(json.dumps(data))
     before = {p: p.read_bytes() for p in query_budget.rglob("*") if p.is_file()}
@@ -85,7 +89,7 @@ def test_stdio_queries(query_budget, use_env, executable):
             assert {tool.name for tool in tools} == {
                 "list_accounts", "list_categories", "list_payees", "transactions", "list_transactions",
                 "account_balances", "monthly_budget", "list_scheduled_transactions", "net_worth",
-                "liquidity_buffer", "budget_surplus_trend",
+                "liquidity_buffer", "budget_surplus_trend", "net_worth_breakdown",
             }
             assert all(tool.annotations.readOnlyHint for tool in tools)
             assert all(tool.inputSchema["additionalProperties"] is False for tool in tools)
@@ -207,7 +211,7 @@ def test_stdio_queries(query_budget, use_env, executable):
             split = (await query("list_transactions", payee_id="p", category="books"))[0]
             assert split["target_account_id"] is None
             assert split["allocations"][0]["target_account_id"] == "b"
-            assert (await query("transactions", account_id="b"))[0]["amount"] == "-100"
+            assert (await query("transactions", account_id="b"))[0]["amount"] == "-94.9"
             assert (await query("transactions", payee_id="p"))[0]["count"] == 1
             accounts = await query("transactions", group_by="account")
             assert [row["account_id"] for row in accounts] == ["a", "b"]
@@ -226,7 +230,7 @@ def test_stdio_queries(query_budget, use_env, executable):
             assert await query("list_transactions", account_id="a", payee_id="p") == await query(
                 "list_transactions", account="Checking", payee="Shop"
             )
-            assert (await query("account_balances", account_id="b"))[0]["working"] == "-100"
+            assert (await query("account_balances", account_id="b"))[0]["working"] == "-94.9"
             for name, filters in [
                 ("transactions", {"account": "Checking", "account_id": "b"}),
                 ("list_transactions", {"payee": "Shop", "payee_id": "p"}),
@@ -252,7 +256,7 @@ def test_stdio_queries(query_budget, use_env, executable):
                 assert rows[0]["amount"] == amount
             assert await query("account_balances", through="2026-12-01") == [
                 {"account": "Checking", "account_id": "a", "on_budget": None, "cleared": "-22.35", "working": "-22.35"},
-                {"account": "Tracking", "account_id": "b", "on_budget": False, "cleared": "-100", "working": "-100"},
+                {"account": "Tracking", "account_id": "b", "on_budget": False, "cleared": "-94.9", "working": "-94.9"},
             ]
             reconciled = await query("account_balances", through="2026-12-01", reject_later_cleared=True)
             assert reconciled == await query("account_balances", through="2026-12-01")
@@ -280,13 +284,19 @@ def test_stdio_queries(query_budget, use_env, executable):
                 {"start": "2026-11-01", "through": "2026-12-31", "income": "0", "expenses": "9.625",
                  "net_transfers_out": "2.55", "surplus": "-12.175", "surplus_rate": None},
             ]
+            breakdown, = await query("net_worth_breakdown", aggregate=True)
+            assert breakdown["change"] == "-119.25"
+            assert breakdown["income"] == "0"
+            assert breakdown["expenses"] == "19.25"
+            assert breakdown["starting_balances"] == []
+            assert breakdown["off_budget"][0]["effect"] == "-100"
             history = await query("net_worth")
             assert [row["through"] for row in history] == ["2026-11-30", "2026-12-31"]
             assert await query("net_worth", start="2026-12-01") == history[1:]
             assert await query("net_worth", end="2026-11-30") == history[:1]
             assert await query("net_worth", start="2026-11-30", end="2026-12-01") == [
                 {"through": "2026-11-30", "assets": "0", "liabilities": "10", "net_worth": "-10"},
-                {"through": "2026-12-01", "assets": "0", "liabilities": "122.35", "net_worth": "-122.35"},
+                {"through": "2026-12-01", "assets": "0", "liabilities": "117.25", "net_worth": "-117.25"},
             ]
             assert await query("monthly_budget", month="2026-12") == [
                 {
@@ -310,7 +320,7 @@ def test_stdio_queries(query_budget, use_env, executable):
                 assert ids == ["food", "ynab4:transfer"]
                 assert (await session.call_tool("transactions", {"category": "Transfer"})).isError
                 assert (await query("transactions", category=ids[0]))[0]["count"] == 3
-                assert (await query("transactions", category=ids[1]))[0]["count"] == 0
+                assert (await query("transactions", category=ids[1]))[0]["count"] == 1
                 scheduled = await query("list_scheduled_transactions", category=ids[1])
                 assert len(scheduled) == 1 and scheduled[0]["allocations"][0]["category_id"] == ids[1]
             finally:

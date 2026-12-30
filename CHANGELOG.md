@@ -8,6 +8,8 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 
 ### Added
 
+- Use `Budget.net_worth_breakdown()` or the MCP `net_worth_breakdown` tool to explain net worth changes by month or across a selected period.
+  The breakdown shows income minus expenses, each off-budget account's contribution and starting balances.
 - Use `Budget.budget_surplus_trend()` or the MCP `budget_surplus_trend` tool to track monthly income, expenses, net transfers out of the budget, surplus and surplus rate.
   Both count income when received and exclude transfers between on-budget accounts and starting balances.
   Set `average` to return one row of monthly averages for the selected period.

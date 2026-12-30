@@ -7,7 +7,10 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
 
-from ynab4 import Budget, BudgetSurplus, CategoryBudget, CategoryInfo, LiquidityBuffer, NetWorth, PayeePage, TransactionRow, TransactionTotal
+from ynab4 import (
+    Budget, BudgetSurplus, CategoryBudget, CategoryInfo, LiquidityBuffer, NetWorth, NetWorthBreakdown,
+    PayeePage, TransactionRow, TransactionTotal,
+)
 
 
 @dataclass(frozen=True)
@@ -288,6 +291,19 @@ def create_server(path: str | Path):
         The rate then uses total surplus divided by total income for the period.
         """
         return Budget.open(path).budget_surplus_trend(start, end, average=average)
+
+    @server.tool(annotations=read_only)
+    def net_worth_breakdown(
+        start: date | None = None, end: date | None = None, aggregate: bool = False,
+    ) -> list[NetWorthBreakdown]:
+        """Explain monthly net worth changes across all active accounts.
+        Inclusive start and end dates (YYYY-MM-DD) default to the full posted history.
+        Set aggregate to true for one row covering the entire range.
+        Income minus expenses covers on-budget activity. Expenses include uncategorized spending net of refunds.
+        Off-budget effects exclude transfers and starting balances.
+        Add income minus expenses, off-budget effects and starting balances to get change.
+        """
+        return Budget.open(path).net_worth_breakdown(start, end, aggregate=aggregate)
 
     @server.tool(annotations=read_only)
     def net_worth(start: date | None = None, end: date | None = None) -> list[NetWorth]:

@@ -56,6 +56,30 @@ class LiquidityBuffer:
 
 
 @dataclass(frozen=True)
+class AccountEffect:
+    account_id: str
+    name: str
+    effect: Decimal
+
+
+@dataclass(frozen=True)
+class NetWorthBreakdown:
+    start: date
+    through: date
+    opening_net_worth: Decimal
+    closing_net_worth: Decimal
+    change: Decimal
+    income: Decimal
+    expenses: Decimal
+    off_budget: list[AccountEffect]
+    starting_balances: list[AccountEffect]
+
+    @property
+    def income_minus_expenses(self) -> Decimal:
+        return self.income - self.expenses
+
+
+@dataclass(frozen=True)
 class NetWorth:
     through: date
     assets: Decimal
@@ -484,6 +508,59 @@ class Budget:
             rows.append(NetWorth(through, assets, liabilities, assets - liabilities))
         return rows
 
+    def net_worth_breakdown(
+        self, start: date | None = None, end: date | None = None, *, aggregate: bool = False,
+    ) -> list[NetWorthBreakdown]:
+        """Explain monthly or period changes in net worth across all active accounts."""
+        bounds = self._monthly_report_dates(start, end)
+        if bounds is None:
+            return []
+        start, end = bounds
+        opening = Decimal(0)
+        if start > date.min:
+            before = start - timedelta(days=1)
+            opening = self.net_worth(before, before)[0].net_worth
+
+        totals = defaultdict(lambda: defaultdict(Decimal))
+        for match in self._matching_transactions(
+            None, None, start, end, "all", None, account_id=None, payee_id=None, cleared=None,
+        ):
+            period = start if aggregate else match.transaction.date.replace(day=1)
+            for key, amount in match.allocations.items():
+                if key.target_account_id is not None:
+                    continue
+                totals[period][_breakdown_group(match, key)] += amount
+
+        accounts = {account.id: account.name for account in self.accounts}
+        rows = []
+        balances = self.net_worth(end if aggregate else start, end)
+        for balance in balances:
+            period = start if aggregate else balance.through.replace(day=1)
+            amounts = totals[period]
+            income = amounts["income", None]
+            expenses = -amounts["expense", None]
+            off_budget = []
+            starting_balances = []
+            for (kind, account_id), effect in amounts.items():
+                if not effect or account_id is None:
+                    continue
+                entry = AccountEffect(account_id, accounts[account_id], effect)
+                if kind == "off_budget":
+                    off_budget.append(entry)
+                else:
+                    starting_balances.append(entry)
+            change = balance.net_worth - opening
+            explained = income - expenses + sum(entry.effect for entry in off_budget + starting_balances)
+            if explained != change:
+                raise ValueError(f"Net worth breakdown does not reconcile through {balance.through}.")
+            rows.append(NetWorthBreakdown(
+                start=max(start, period), through=balance.through, opening_net_worth=opening,
+                closing_net_worth=balance.net_worth, change=change, income=income, expenses=expenses,
+                off_budget=off_budget, starting_balances=starting_balances,
+            ))
+            opening = balance.net_worth
+        return rows
+
     def _monthly_report_dates(self, start: date | None, end: date | None) -> tuple[date, date] | None:
         """Default missing dates to the first and last months of posted history."""
         if start is not None and end is not None:
@@ -532,6 +609,19 @@ class Budget:
     def payee(self, name: str | None = None, *, payee_id: str | None = None) -> Payee:
         """Find a unique active payee by exact name or ID."""
         return _lookup(self.payees, "payee", name, payee_id)
+
+
+def _breakdown_group(match: _TransactionMatch, key: _AllocationKey) -> tuple[str, str | None]:
+    """Classify a non-transfer allocation for the net worth breakdown."""
+    payee = match.transaction.payee
+    if payee and payee.name.casefold() == "starting balance":
+        return "starting_balance", match.account.id
+    if match.account.on_budget is False:
+        return "off_budget", match.account.id
+    category = SPECIAL_CATEGORIES.get(key.category)
+    if category in (SpecialCategory.CURRENT_INCOME, SpecialCategory.DEFERRED_INCOME):
+        return "income", None
+    return "expense", None
 
 
 def _monthly_periods(start: date, end: date) -> Iterator[tuple[date, date]]:

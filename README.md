@@ -88,6 +88,7 @@ Each tool reads a fresh snapshot of the saved budget.
 | `list_payees` | Find payees, including those with no posted transactions. |
 | `account_balances` | Check cleared and working balances, including past balances. |
 | `net_worth` | Get monthly assets, liabilities and net worth across all active accounts. Defaults to full history. Optionally set `start` and `end` as YYYY-MM-DD dates. |
+| `net_worth_breakdown` | Explain changes in net worth through on-budget income and expenses, off-budget account changes and starting balances. Set `aggregate: true` for one row covering the selected period. |
 | `budget_surplus_trend` | Get monthly income, expenses, net transfers out of the budget, surplus and surplus rate. Set inclusive `start` and `end` dates or use `average: true` for one row of monthly averages. |
 | `liquidity_buffer` | Get months of expenses covered by Checking, Savings and Cash balances. Override `account_ids`, the number of preceding full `months` (default 3), or the balance date `through` (default today). |
 | `list_transactions` | Review individual purchases, payments and category splits. |

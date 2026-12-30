@@ -1,12 +1,13 @@
 """Synthetic category and transaction queries."""
 
 import json
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
 import pytest
 
-from ynab4 import Budget, BudgetSurplus, CategoryBudget, NetWorth, SpecialCategory, TransactionTotal
+from ynab4 import AccountEffect, Budget, BudgetSurplus, CategoryBudget, NetWorth, SpecialCategory, TransactionTotal
 
 
 def test_budget_surplus_trend(query_budget):
@@ -116,6 +117,127 @@ def test_liquidity_buffer(query_budget):
     for ids in ([], ["a", "a"], ["missing"]):
         with pytest.raises(ValueError):
             saved.liquidity_buffer(account_ids=ids)
+
+
+def test_net_worth_breakdown_with_adjustments(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["accounts"][1]["accountName"] = "Comdirect Depot"
+    data["accounts"].append({"entityId": "c", "accountName": "Second depot", "onBudget": False})
+    data["payees"].append({"entityId": "adjustment", "name": "Balance Adjustment"})
+    entry = data["transactions"][0]
+    income = {**entry, "categoryId": "Category/__ImmediateIncome__"}
+    december = {**entry, "date": "2026-12-01"}
+    data["transactions"] = [
+        {**income, "amount": 80000},
+        {**income, "date": "2026-12-01", "amount": 4000},
+        {**december, "amount": -3200},
+        {**december, "amount": -500, "targetAccountId": "b"},
+        {**december, "accountId": "b", "amount": 500, "targetAccountId": "a"},
+        {**december, "accountId": "b", "amount": 650, "categoryId": None},
+        {**december, "accountId": "c", "amount": -150, "categoryId": "Category/__ImmediateIncome__"},
+        {**december, "amount": 50, "payeeId": "adjustment"},
+    ]
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(query_budget)
+    november, report = saved.net_worth_breakdown()
+    assert report.opening_net_worth == november.closing_net_worth == 80000
+    assert report.closing_net_worth == 81350
+    assert report.income == 4000 and report.expenses == 3150
+    assert report.income_minus_expenses == 850
+    assert replace(report, income=4100).income_minus_expenses == 950
+    with pytest.raises(TypeError):
+        replace(report, income_minus_expenses=0)
+    assert report.off_budget == [
+        AccountEffect("b", "Comdirect Depot", 650),
+        AccountEffect("c", "Second depot", -150),
+    ]
+    assert report.starting_balances == []
+    assert report.change == 1350
+    combined, = saved.net_worth_breakdown(aggregate=True)
+    assert combined.change == 81350 and combined.income_minus_expenses == 80850
+
+
+def test_net_worth_breakdown(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["accounts"][1]["accountName"] = "Roth IRA"
+    data["payees"].extend([
+        {"entityId": "opening", "name": "Starting Balance"},
+        {"entityId": "adjustment", "name": "Reconciliation Balance Adjustment"},
+    ])
+    entry = data["transactions"][0]
+    income = {**entry, "categoryId": "Category/__ImmediateIncome__"}
+    data["transactions"].extend([
+        {**income, "payeeId": "opening", "amount": 500},
+        {**income, "date": "2026-12-01", "payeeId": "p", "amount": 200},
+        {**income, "date": "2026-12-02", "payeeId": "p", "amount": 50,
+         "categoryId": "Category/__DeferredIncome__"},
+        {**entry, "date": "2026-12-02", "amount": -1000, "targetAccountId": "b"},
+        {**entry, "date": "2026-12-02", "amount": 1000, "accountId": "b", "targetAccountId": "a"},
+        {**entry, "date": "2026-12-02", "accountId": "b", "amount": 30, "payeeId": "adjustment"},
+    ])
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(query_budget)
+    history = saved.net_worth_breakdown()
+    assert history[0].starting_balances == [AccountEffect("a", "Checking", 500)]
+    december = history[1]
+    assert december.opening_net_worth == 490
+    assert december.closing_net_worth == saved.net_worth()[-1].net_worth
+    assert december.income == 250
+    assert december.expenses == Decimal("14.35")
+    assert december.off_budget == [AccountEffect("b", "Roth IRA", -70)]
+    assert december.starting_balances == []
+    assert december.change == Decimal("165.65")
+    day = date(2026, 12, 2)
+    partial, empty = saved.net_worth_breakdown(day, date(2027, 1, 1))
+    assert partial.start == day
+    assert partial.change == 78
+    assert empty.change == 0 and empty.off_budget == []
+
+
+def test_off_budget_effects_group_by_account(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["accounts"].append({"entityId": "c", "accountName": "Depot", "onBudget": False})
+    entry = {**data["transactions"][0], "payeeId": "p", "categoryId": "Category/__ImmediateIncome__"}
+    data["transactions"] = [
+        {**entry, "amount": 200},
+        {**entry, "accountId": "b", "amount": -100},
+        {**entry, "accountId": "b", "amount": 123, "categoryId": None},
+        {**entry, "accountId": "c", "amount": -50},
+    ]
+    snapshot.write_text(json.dumps(data))
+    report, = Budget.open(query_budget).net_worth_breakdown(aggregate=True)
+    assert report.income == 200
+    assert report.off_budget == [
+        AccountEffect("b", "Tracking", 23),
+        AccountEffect("c", "Depot", -50),
+    ]
+    assert report.change == 173
+
+
+def test_net_worth_split_transfer(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    entry = data["transactions"][0]
+    data["transactions"] = [
+        {**entry, "amount": -50, "subTransactions": [
+            {"amount": -40, "targetAccountId": "b", "categoryId": "food"},
+            {"amount": -10},
+        ]},
+        {**entry, "accountId": "b", "amount": 40, "targetAccountId": "a"},
+        {**entry, "date": "2026-12-01", "categoryId": None, "amount": -15},
+    ]
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(query_budget)
+    november, december = saved.net_worth_breakdown()
+    assert november.expenses == 10
+    assert december.expenses == 15
+    combined, = saved.net_worth_breakdown(aggregate=True)
+    assert combined.start == november.start and combined.through == december.through
+    assert combined.expenses == 25
+    assert combined.change == -25
 
 
 def test_net_worth_default_dates(query_budget):
