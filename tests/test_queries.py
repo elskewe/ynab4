@@ -64,6 +64,8 @@ def test_budget_surplus_mortgage_payments(query_budget):
     ]
     snapshot.write_text(json.dumps(data))
     saved = Budget.open(query_budget)
+    with pytest.raises(ValueError, match="does not reconcile"):
+        saved.net_worth_breakdown()
     assert saved.budget_surplus_trend() == [
         BudgetSurplus(date(2026, 11, 1), date(2026, 11, 30), 100, 50, 50, 0, 0),
         BudgetSurplus(date(2026, 12, 1), date(2026, 12, 31), 100, 85, 40, -25, Decimal("-0.25")),
@@ -117,6 +119,9 @@ def test_liquidity_buffer(query_budget):
     for ids in ([], ["a", "a"], ["missing"]):
         with pytest.raises(ValueError):
             saved.liquidity_buffer(account_ids=ids)
+    for months in (0, True, 13):
+        with pytest.raises(ValueError, match="Months must be positive"):
+            saved.liquidity_buffer(through=date(2, 1, 1), months=months)
 
 
 def test_net_worth_breakdown_with_adjustments(query_budget):
@@ -259,6 +264,10 @@ def test_net_worth_empty_budget(budget):
     saved = Budget.open(budget)
     assert saved.posted_date_range() is None
     assert saved.net_worth() == []
+    assert saved.budget_surplus_trend() == []
+    assert saved.net_worth_breakdown() == []
+    first, = saved.net_worth_breakdown(date.min, date.min)
+    assert first.opening_net_worth == first.closing_net_worth == first.change == 0
 
 
 def test_net_worth(query_budget):
@@ -521,6 +530,8 @@ def test_duplicate_account_and_payee_names(query_budget):
     assert len(rows) == 1 and (rows[0].account_id, rows[0].payee_id) == ("b", "p2")
     with pytest.raises(ValueError, match="Use account_id"):
         saved.transaction_totals(account="Checking")
+    with pytest.raises(ValueError, match="exactly one of account or account_id"):
+        saved.account("Checking", account_id="a")
     with pytest.raises(ValueError, match="Use payee_id"):
         saved.list_transactions(payee="Shop")
 
