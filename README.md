@@ -95,6 +95,40 @@ Each tool reads a fresh snapshot of the saved budget.
 
 ## Development
 
+### Run the MCP server from a local checkout
+
+Follow the [MCP setup](#mcp-server) with `uvx` as the command and use these arguments in step 3.
+Replace the first path with the absolute path to the checkout folder containing `pyproject.toml`.
+Keep `[mcp]` attached to that path in the same argument. Replace the last path with your budget folder.
+
+```text
+--refresh-package
+ynab4
+--from
+C:\Users\Alex\Projects\ynab4[mcp]
+ynab4-mcp
+C:\Users\Alex\Documents\My Budget.ynab4
+```
+
+In JSON, use this server entry under `mcpServers`.
+
+```json
+{
+  "ynab4-dev": {
+    "command": "uvx",
+    "args": [
+      "--refresh-package", "ynab4",
+      "--from", "C:\\Users\\Alex\\Projects\\ynab4[mcp]",
+      "ynab4-mcp", "C:\\Users\\Alex\\Documents\\My Budget.ynab4"
+    ]
+  }
+}
+```
+
+After editing the source, restart the server or your app. `--refresh-package ynab4` tells `uvx` to rebuild from the checkout on startup.
+
+### Tests and builds
+
 Run `uv run --locked pytest` for the library tests or `uv run --locked --extra mcp pytest` to include MCP integration tests.
 Both use synthetic budgets.
 Build the package with `uv build`.
