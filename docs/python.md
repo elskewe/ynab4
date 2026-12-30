@@ -150,6 +150,17 @@ The `liabilities` field sums the absolute values of negative balances.
 All three amounts are `Decimal` values.
 The `net_worth` field equals assets minus liabilities.
 
+## Liquidity buffer
+
+`budget.liquidity_buffer(through=date(2027, 1, 15), months=3)` compares working balances through January 15 with average monthly expenses from October through December, including months with zero spending.
+The default balance date is today and the default period is three complete calendar months.
+The report includes `through`, `account_ids`, `balance`, `expense_start`, `expense_end`, `average_monthly_expenses` and `months_covered`.
+
+`Account.is_liquid` identifies Checking, Savings and Cash accounts by their saved account type.
+Pass `account_ids=["a", "c"]` to replace the selection. An empty selection raises `ValueError`.
+Expenses include categorized spending across all on-budget accounts, net of refunds, excluding transfers and income.
+`months_covered` is `None` when average expenses are zero or negative.
+
 ## Account balances
 
 `Account.cleared_balance()` sums cleared and reconciled entries.

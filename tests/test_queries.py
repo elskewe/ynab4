@@ -9,6 +9,39 @@ import pytest
 from ynab4 import Budget, CategoryBudget, NetWorth, SpecialCategory, TransactionTotal
 
 
+def test_liquidity_buffer(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["accounts"].extend([
+        {"entityId": "c", "accountName": "Reserve", "accountType": "Savings"},
+        {"entityId": "d", "accountName": "Wallet", "accountType": "Cash"},
+        {"entityId": "e", "accountName": "Card", "accountType": "CreditCard"},
+    ])
+    entry = data["transactions"][0]
+    data["transactions"].extend([
+        {**entry, "accountId": "c", "amount": 100, "categoryId": "Category/__ImmediateIncome__"},
+        {**entry, "accountId": "d", "amount": 20, "categoryId": "Category/__DeferredIncome__"},
+        {**entry, "accountId": "e", "amount": -10},
+        {**entry, "amount": 4.35},
+        {**entry, "amount": -15, "targetAccountId": "b"},
+        {**entry, "date": "2027-01-02", "amount": -50},
+    ])
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(query_budget)
+    report = saved.liquidity_buffer(through=date(2027, 1, 1))
+    assert report.account_ids == ["a", "c", "d"]
+    assert report.balance == 85
+    assert report.expense_start == date(2026, 10, 1)
+    assert report.expense_end == date(2026, 12, 31)
+    assert report.average_monthly_expenses == 10
+    assert report.months_covered == Decimal("8.5")
+    assert saved.liquidity_buffer(through=report.through, account_ids=["c"]).months_covered == 10
+    assert saved.liquidity_buffer(through=date(2026, 11, 30)).months_covered is None
+    for ids in ([], ["a", "a"], ["missing"]):
+        with pytest.raises(ValueError):
+            saved.liquidity_buffer(account_ids=ids)
+
+
 def test_net_worth_default_dates(query_budget):
     saved = Budget.open(query_budget)
     assert saved.posted_date_range() == (date(2026, 11, 30), date(2026, 12, 2))

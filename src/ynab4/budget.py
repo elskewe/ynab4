@@ -23,6 +23,17 @@ _Entity = TypeVar("_Entity", Account, Payee)
 
 
 @dataclass(frozen=True)
+class LiquidityBuffer:
+    through: date
+    account_ids: list[str]
+    balance: Decimal
+    expense_start: date
+    expense_end: date
+    average_monthly_expenses: Decimal
+    months_covered: Decimal | None
+
+
+@dataclass(frozen=True)
 class NetWorth:
     through: date
     assets: Decimal
@@ -345,6 +356,43 @@ class Budget:
                         allocations[key] += part.amount
                 if allocations:
                     yield _TransactionMatch(account=current, transaction=entry, allocations=allocations)
+
+    def liquidity_buffer(
+        self, *, account_ids: list[str] | None = None, months: int = 3, through: date | None = None,
+    ) -> LiquidityBuffer:
+        """Compare working balances through a date with net spending in preceding full months."""
+        through = through or date.today()
+        elapsed_months = (through.year - 1) * 12 + through.month - 1
+        if type(months) is not int or not 1 <= months <= elapsed_months:
+            raise ValueError("Months must be positive and within the supported date range.")
+        expense_end = through.replace(day=1) - timedelta(days=1)
+        year, month = divmod(elapsed_months - months, 12)
+        expense_start = date(year + 1, month + 1, 1)
+
+        if account_ids is None:
+            accounts = [account for account in self.accounts if account.is_liquid]
+        else:
+            if len(set(account_ids)) != len(account_ids):
+                raise ValueError("Duplicate account IDs.")
+            accounts = [self.account(account_id=key) for key in account_ids]
+        if not accounts:
+            raise ValueError("No liquid accounts selected. Specify account_ids.")
+        balance = sum((account.working_balance(through=through) for account in accounts), Decimal(0))
+
+        expenses = Decimal(0)
+        for match in self._matching_transactions(
+            None, None, expense_start, expense_end, "on_budget", None,
+            account_id=None, payee_id=None, cleared=None,
+        ):
+            for key, amount in match.allocations.items():
+                if key.target_account_id is None and key.category not in SPECIAL_CATEGORIES:
+                    expenses -= amount
+        return LiquidityBuffer(
+            through=through, account_ids=[account.id for account in accounts], balance=balance,
+            expense_start=expense_start, expense_end=expense_end,
+            average_monthly_expenses=expenses / months,
+            months_covered=balance * months / expenses if expenses > 0 else None,
+        )
 
     def net_worth(self, start: date | None = None, end: date | None = None) -> list[NetWorth]:
         """Return monthly net worth across all active accounts.

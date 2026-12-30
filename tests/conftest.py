@@ -19,7 +19,7 @@ def budget(tmp_path):
     }))
     (data / "device" / "Budget.yfull").write_text(json.dumps({
         "fileMetaData": {"currentKnowledge": "A-3"},
-        "accounts": [{"accountName": "Checking", "entityId": "a"}],
+        "accounts": [{"accountName": "Checking", "accountType": "Checking", "entityId": "a"}],
         "payees": [{"name": "Shop", "entityId": "p"}],
         "scheduledTransactions": [],
         "transactions": [{

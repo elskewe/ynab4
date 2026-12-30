@@ -42,6 +42,10 @@ class Account:
             _scheduled=tuple((scheduled_by_account or {}).get(account_id, ())),
         )
 
+    @property
+    def is_liquid(self) -> bool:
+        return self.account_type in ("Checking", "Savings", "Cash")
+
     def transactions(
         self, *, payee: Payee | None = None, on: date | None = None, include_deleted: bool = False
     ) -> Iterator[Transaction]:

@@ -7,7 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
 
-from ynab4 import Budget, CategoryBudget, CategoryInfo, NetWorth, PayeePage, TransactionRow, TransactionTotal
+from ynab4 import Budget, CategoryBudget, CategoryInfo, LiquidityBuffer, NetWorth, PayeePage, TransactionRow, TransactionTotal
 
 
 @dataclass(frozen=True)
@@ -282,5 +282,17 @@ def create_server(path: str | Path):
         Assets sum positive balances. Liabilities are positive amounts owed. Net worth is assets minus liabilities.
         """
         return Budget.open(path).net_worth(start, end)
+
+    @server.tool(annotations=read_only)
+    def liquidity_buffer(
+        account_ids: list[str] | None = None, months: Annotated[int, Field(gt=0)] = 3, through: date | None = None,
+    ) -> LiquidityBuffer:
+        """Get months of expenses covered by working balances through today or an inclusive YYYY-MM-DD date.
+        Defaults to Checking, Savings and Cash account types.
+        Supply account_ids to select the entire set of liquid accounts explicitly.
+        Average categorized on-budget spending net of refunds over the preceding full calendar months.
+        Transfers and income are excluded. Months covered is null for nonpositive average expenses.
+        """
+        return Budget.open(path).liquidity_buffer(account_ids=account_ids, months=months, through=through)
 
     return server

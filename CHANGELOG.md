@@ -8,7 +8,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 
 ### Added
 
+- Use `Budget.liquidity_buffer()` or the MCP `liquidity_buffer` tool to see how many months of expenses your cash covers.
+  Both compare today's Checking, Savings and Cash working balances with average monthly spending over the last three (by default) complete calendar months.
 - Read the saved account type with `Account.account_type`.
+  Use `Account.is_liquid` to check whether an account is a liquid asset.
 
 ## [0.2.0] - 2026-12-29
 
