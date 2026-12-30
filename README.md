@@ -88,12 +88,51 @@ Each tool reads a fresh snapshot of the saved budget.
 | `list_payees` | Find payees, including those with no posted transactions. |
 | `account_balances` | Check cleared and working balances, including past balances. |
 | `net_worth` | Get monthly assets, liabilities and net worth across all active accounts. Defaults to full history. Optionally set `start` and `end` as YYYY-MM-DD dates. |
+| `net_worth_breakdown` | Explain changes in net worth through on-budget income and expenses, off-budget account changes and starting balances. Set `aggregate: true` for one row covering the selected period. |
+| `budget_surplus_trend` | Get monthly income, expenses, net transfers out of the budget, surplus and surplus rate. Set inclusive `start` and `end` dates or use `average: true` for one row of monthly averages. |
+| `liquidity_buffer` | Get months of expenses covered by Checking, Savings and Cash balances. Override `account_ids`, the number of preceding full `months` (default 3), or the balance date `through` (default today). |
 | `list_transactions` | Review individual purchases, payments and category splits. |
 | `list_scheduled_transactions` | Review scheduled payments and their saved dates. |
 | `transactions` | Compare transaction counts and totals by account, category or payee. |
 | `monthly_budget` | See how much you budgeted, spent and have available in each category. |
 
 ## Development
+
+### Run the MCP server from a local checkout
+
+Follow the [MCP setup](#mcp-server) with `uv` as the command and use these arguments in step 3.
+Replace the first path with the absolute path to the checkout folder containing `pyproject.toml`.
+Keep `[mcp]` attached to that path in the same argument.
+Replace the last path with your budget folder.
+
+```text
+run
+--no-project
+--with-editable
+C:\Users\Alex\Projects\ynab4[mcp]
+ynab4-mcp
+C:\Users\Alex\Documents\My Budget.ynab4
+```
+
+In JSON, use this server entry under `mcpServers`.
+
+```json
+{
+  "ynab4-dev": {
+    "command": "uv",
+    "args": [
+      "run", "--no-project",
+      "--with-editable", "C:\\Users\\Alex\\Projects\\ynab4[mcp]",
+      "ynab4-mcp", "C:\\Users\\Alex\\Documents\\My Budget.ynab4"
+    ]
+  }
+}
+```
+
+The editable install loads Python directly from the checkout.
+After editing the source, restart the server or your app.
+
+### Tests and builds
 
 Run `uv run --locked pytest` for the library tests or `uv run --locked --extra mcp pytest` to include MCP integration tests.
 Both use synthetic budgets.

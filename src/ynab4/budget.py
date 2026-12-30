@@ -23,6 +23,63 @@ _Entity = TypeVar("_Entity", Account, Payee)
 
 
 @dataclass(frozen=True)
+class BudgetSurplus:
+    start: date
+    through: date
+    income: Decimal
+    expenses: Decimal
+    net_transfers_out: Decimal
+    surplus: Decimal
+    surplus_rate: Decimal | None
+
+    @classmethod
+    def _from_totals(
+        cls, start: date, through: date, income: Decimal, expenses: Decimal, net_transfers_out: Decimal,
+        *, months: int = 1,
+    ) -> Self:
+        surplus = income - expenses - net_transfers_out
+        rate = surplus / income if income > 0 else None
+        return cls(
+            start, through, income / months, expenses / months, net_transfers_out / months, surplus / months, rate,
+        )
+
+
+@dataclass(frozen=True)
+class LiquidityBuffer:
+    through: date
+    account_ids: list[str]
+    balance: Decimal
+    expense_start: date
+    expense_end: date
+    average_monthly_expenses: Decimal
+    months_covered: Decimal | None
+
+
+@dataclass(frozen=True)
+class AccountEffect:
+    account_id: str
+    name: str
+    effect: Decimal
+
+
+@dataclass(frozen=True)
+class NetWorthBreakdown:
+    start: date
+    through: date
+    opening_net_worth: Decimal
+    closing_net_worth: Decimal
+    change: Decimal
+    income: Decimal
+    expenses: Decimal
+    off_budget: list[AccountEffect]
+    starting_balances: list[AccountEffect]
+
+    @property
+    def income_minus_expenses(self) -> Decimal:
+        return self.income - self.expenses
+
+
+@dataclass(frozen=True)
 class NetWorth:
     through: date
     assets: Decimal
@@ -346,6 +403,89 @@ class Budget:
                 if allocations:
                     yield _TransactionMatch(account=current, transaction=entry, allocations=allocations)
 
+    def budget_surplus_trend(
+        self, start: date | None = None, end: date | None = None, *, average: bool = False,
+    ) -> list[BudgetSurplus]:
+        """Return monthly budget surplus or one row of monthly averages for the inclusive date range."""
+        bounds = self._monthly_report_dates(start, end)
+        if bounds is None:
+            return []
+        start, end = bounds
+        income = defaultdict(Decimal)
+        expenses = defaultdict(Decimal)
+        net_transfers_out = defaultdict(Decimal)
+        off_budget_ids = {account.id for account in self.accounts if account.on_budget is False}
+        for match in self._matching_transactions(
+            None, None, start, end, "on_budget", None,
+            account_id=None, payee_id=None, cleared=None,
+        ):
+            payee = match.transaction.payee
+            if payee and payee.name.casefold() == "starting balance":
+                continue
+            month = match.transaction.date.replace(day=1)
+            for key, amount in match.allocations.items():
+                if key.target_account_id is not None:
+                    if key.target_account_id in off_budget_ids:
+                        net_transfers_out[month] -= amount
+                    continue
+                category = SPECIAL_CATEGORIES.get(key.category)
+                if category in (SpecialCategory.CURRENT_INCOME, SpecialCategory.DEFERRED_INCOME):
+                    income[month] += amount
+                elif category in (None, SpecialCategory.UNCATEGORIZED):
+                    expenses[month] -= amount
+
+        if average:
+            months = (end.year - start.year) * 12 + end.month - start.month + 1
+            return [BudgetSurplus._from_totals(
+                start, end, sum(income.values(), Decimal(0)), sum(expenses.values(), Decimal(0)),
+                sum(net_transfers_out.values(), Decimal(0)), months=months,
+            )]
+
+        rows = []
+        for first, through in _monthly_periods(start, end):
+            month = first.replace(day=1)
+            rows.append(BudgetSurplus._from_totals(
+                first, through, income[month], expenses[month], net_transfers_out[month],
+            ))
+        return rows
+
+    def liquidity_buffer(
+        self, *, account_ids: list[str] | None = None, months: int = 3, through: date | None = None,
+    ) -> LiquidityBuffer:
+        """Compare working balances through a date with net spending in preceding full months."""
+        through = through or date.today()
+        elapsed_months = (through.year - 1) * 12 + through.month - 1
+        if type(months) is not int or not 1 <= months <= elapsed_months:
+            raise ValueError("Months must be positive and within the supported date range.")
+        expense_end = through.replace(day=1) - timedelta(days=1)
+        year, month = divmod(elapsed_months - months, 12)
+        expense_start = date(year + 1, month + 1, 1)
+
+        if account_ids is None:
+            accounts = [account for account in self.accounts if account.is_liquid]
+        else:
+            if len(set(account_ids)) != len(account_ids):
+                raise ValueError("Duplicate account IDs.")
+            accounts = [self.account(account_id=key) for key in account_ids]
+        if not accounts:
+            raise ValueError("No liquid accounts selected. Specify account_ids.")
+        balance = sum((account.working_balance(through=through) for account in accounts), Decimal(0))
+
+        expenses = Decimal(0)
+        for match in self._matching_transactions(
+            None, None, expense_start, expense_end, "on_budget", None,
+            account_id=None, payee_id=None, cleared=None,
+        ):
+            for key, amount in match.allocations.items():
+                if key.target_account_id is None and key.category not in SPECIAL_CATEGORIES:
+                    expenses -= amount
+        return LiquidityBuffer(
+            through=through, account_ids=[account.id for account in accounts], balance=balance,
+            expense_start=expense_start, expense_end=expense_end,
+            average_monthly_expenses=expenses / months,
+            months_covered=balance * months / expenses if expenses > 0 else None,
+        )
+
     def net_worth(self, start: date | None = None, end: date | None = None) -> list[NetWorth]:
         """Return monthly net worth across all active accounts.
 
@@ -357,9 +497,7 @@ class Budget:
             return []
         start, end = bounds
         rows = []
-        month = start.replace(day=1)
-        while True:
-            through = min(end, month.replace(day=monthrange(month.year, month.month)[1]))
+        for _, through in _monthly_periods(start, end):
             assets = liabilities = Decimal(0)
             for account in self.accounts:
                 balance = account.working_balance(through=through)
@@ -368,9 +506,60 @@ class Budget:
                 else:
                     assets += balance
             rows.append(NetWorth(through, assets, liabilities, assets - liabilities))
-            if through == end:
-                return rows
-            month = through + timedelta(days=1)
+        return rows
+
+    def net_worth_breakdown(
+        self, start: date | None = None, end: date | None = None, *, aggregate: bool = False,
+    ) -> list[NetWorthBreakdown]:
+        """Explain monthly or period changes in net worth across all active accounts."""
+        bounds = self._monthly_report_dates(start, end)
+        if bounds is None:
+            return []
+        start, end = bounds
+        opening = Decimal(0)
+        if start > date.min:
+            before = start - timedelta(days=1)
+            opening = self.net_worth(before, before)[0].net_worth
+
+        totals = defaultdict(lambda: defaultdict(Decimal))
+        for match in self._matching_transactions(
+            None, None, start, end, "all", None, account_id=None, payee_id=None, cleared=None,
+        ):
+            period = start if aggregate else match.transaction.date.replace(day=1)
+            for key, amount in match.allocations.items():
+                if key.target_account_id is not None:
+                    continue
+                totals[period][_breakdown_group(match, key)] += amount
+
+        accounts = {account.id: account.name for account in self.accounts}
+        rows = []
+        balances = self.net_worth(end if aggregate else start, end)
+        for balance in balances:
+            period = start if aggregate else balance.through.replace(day=1)
+            amounts = totals[period]
+            income = amounts["income", None]
+            expenses = -amounts["expense", None]
+            off_budget = []
+            starting_balances = []
+            for (kind, account_id), effect in amounts.items():
+                if not effect or account_id is None:
+                    continue
+                entry = AccountEffect(account_id, accounts[account_id], effect)
+                if kind == "off_budget":
+                    off_budget.append(entry)
+                else:
+                    starting_balances.append(entry)
+            change = balance.net_worth - opening
+            explained = income - expenses + sum(entry.effect for entry in off_budget + starting_balances)
+            if explained != change:
+                raise ValueError(f"Net worth breakdown does not reconcile through {balance.through}.")
+            rows.append(NetWorthBreakdown(
+                start=max(start, period), through=balance.through, opening_net_worth=opening,
+                closing_net_worth=balance.net_worth, change=change, income=income, expenses=expenses,
+                off_budget=off_budget, starting_balances=starting_balances,
+            ))
+            opening = balance.net_worth
+        return rows
 
     def _monthly_report_dates(self, start: date | None, end: date | None) -> tuple[date, date] | None:
         """Default missing dates to the first and last months of posted history."""
@@ -420,6 +609,29 @@ class Budget:
     def payee(self, name: str | None = None, *, payee_id: str | None = None) -> Payee:
         """Find a unique active payee by exact name or ID."""
         return _lookup(self.payees, "payee", name, payee_id)
+
+
+def _breakdown_group(match: _TransactionMatch, key: _AllocationKey) -> tuple[str, str | None]:
+    """Classify a non-transfer allocation for the net worth breakdown."""
+    payee = match.transaction.payee
+    if payee and payee.name.casefold() == "starting balance":
+        return "starting_balance", match.account.id
+    if match.account.on_budget is False:
+        return "off_budget", match.account.id
+    category = SPECIAL_CATEGORIES.get(key.category)
+    if category in (SpecialCategory.CURRENT_INCOME, SpecialCategory.DEFERRED_INCOME):
+        return "income", None
+    return "expense", None
+
+
+def _monthly_periods(start: date, end: date) -> Iterator[tuple[date, date]]:
+    """Yield inclusive calendar months clipped to the requested dates."""
+    while True:
+        through = min(end, start.replace(day=monthrange(start.year, start.month)[1]))
+        yield start, through
+        if through == end:
+            return
+        start = through + timedelta(days=1)
 
 
 def _validate_offset(offset: int) -> None:

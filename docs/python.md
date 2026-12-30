@@ -131,6 +131,29 @@ Negative balances carry forward when YNAB marks overspending as `Confined`.
 `Budget.posted_date_range()` returns the earliest and latest dated posted transactions across active accounts as a pair of dates.
 It returns `None` if there are no dated posted transactions.
 
+## Budget surplus
+
+`Budget.budget_surplus_trend(start, end)` returns one `BudgetSurplus` row per calendar month, including months with no activity.
+Both dates are inclusive. Omit either date to use the start of the first or the end of the last month of posted history.
+Each row gives the dates covered by `start` and `through`.
+
+The report uses posted transactions on budget, including uncleared entries.
+Income counts on the transaction date, including income assigned to next month.
+Expenses include uncategorized spending and deduct refunds.
+`net_transfers_out` is the amount transferred to off-budget accounts minus transfers back into the budget.
+Categorized transfers count only under `net_transfers_out`.
+The report excludes transfers between on-budget accounts and entries with the payee `Starting Balance`.
+Split transactions count each allocation separately.
+
+`surplus` equals `income - expenses - net_transfers_out`.
+A negative surplus is a deficit.
+`surplus_rate` is surplus divided by income, or `None` if income is zero or negative.
+For example, income of 100, expenses of 60 and a transfer of 40 to an off-budget account leave zero surplus.
+
+Use `budget.budget_surplus_trend(start, end, average=True)` for a single row of monthly averages across the selected period.
+Each calendar month counts once, including partial months and months with no activity.
+The surplus rate uses total surplus divided by total income across the period.
+
 ## Net worth
 
 `Budget.net_worth(start, end)` returns one `NetWorth` row per calendar month in the inclusive date range.
@@ -149,6 +172,35 @@ The `assets` field sums positive balances.
 The `liabilities` field sums the absolute values of negative balances.
 All three amounts are `Decimal` values.
 The `net_worth` field equals assets minus liabilities.
+
+### Net worth breakdown
+
+`budget.net_worth_breakdown(start, end)` returns one `NetWorthBreakdown` per month across all active accounts.
+Both dates are inclusive and default to the full posted history.
+Use `aggregate=True` for a single breakdown of the selected period.
+
+`income_minus_expenses` subtracts on-budget spending net of refunds from on-budget income.
+Expenses include uncategorized spending.
+Each entry in `off_budget` shows an account's net change excluding transfers and starting balances.
+`starting_balances` lists entries with the payee `Starting Balance` by account.
+Transfers between accounts cancel out.
+
+Add `income_minus_expenses` and the effects in `off_budget` and `starting_balances` to get `change`.
+This equals `closing_net_worth` minus `opening_net_worth`.
+Each `AccountEffect` gives the account ID, name and signed effect.
+The report matches the payee name `Starting Balance` ignoring case.
+Use `transaction_totals` or `list_transactions` with the account ID and date range to inspect individual contributions.
+
+## Liquidity buffer
+
+`budget.liquidity_buffer(through=date(2027, 1, 15), months=3)` compares working balances through January 15 with average monthly expenses from October through December, including months with zero spending.
+The default balance date is today and the default period is three complete calendar months.
+The report includes `through`, `account_ids`, `balance`, `expense_start`, `expense_end`, `average_monthly_expenses` and `months_covered`.
+
+`Account.is_liquid` identifies Checking, Savings and Cash accounts by their saved account type.
+Pass `account_ids=["a", "c"]` to replace the selection. An empty selection raises `ValueError`.
+Expenses include categorized spending across all on-budget accounts, net of refunds, excluding transfers and income.
+`months_covered` is `None` when average expenses are zero or negative.
 
 ## Account balances
 
