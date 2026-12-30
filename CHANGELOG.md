@@ -6,6 +6,10 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 
 ## [Unreleased]
 
+### Added
+
+- Read the saved account type with `Account.account_type`.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added

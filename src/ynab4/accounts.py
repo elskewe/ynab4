@@ -20,6 +20,7 @@ class Account:
     hidden: bool | None
     _posted: tuple[Transaction, ...] = field(repr=False)
     _scheduled: tuple[Transaction, ...] = field(repr=False)
+    account_type: str | None = None
 
     @classmethod
     def from_record(
@@ -36,6 +37,7 @@ class Account:
             id=account_id,
             on_budget=record.get("onBudget"),
             hidden=record.get("hidden"),
+            account_type=record.get("accountType"),
             _posted=tuple((posted_by_account or {}).get(account_id, ())),
             _scheduled=tuple((scheduled_by_account or {}).get(account_id, ())),
         )
