@@ -7,7 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
 
-from ynab4 import Budget, CategoryBudget, CategoryInfo, LiquidityBuffer, NetWorth, PayeePage, TransactionRow, TransactionTotal
+from ynab4 import Budget, BudgetSurplus, CategoryBudget, CategoryInfo, LiquidityBuffer, NetWorth, PayeePage, TransactionRow, TransactionTotal
 
 
 @dataclass(frozen=True)
@@ -271,6 +271,23 @@ def create_server(path: str | Path):
         Each row includes the category ID and master category name. Available includes carryover.
         """
         return Budget.open(path).monthly_budget(date.fromisoformat(f"{month}-01"))
+
+    @server.tool(annotations=read_only)
+    def budget_surplus_trend(
+        start: date | None = None, end: date | None = None, average: bool = False,
+    ) -> list[BudgetSurplus]:
+        """Get monthly income, expenses, net transfers out, surplus and surplus rate for posted on-budget transactions.
+        Optional inclusive start and end dates (YYYY-MM-DD) default to the full posted history.
+        Income counts on the transaction date, including income assigned to next month.
+        Expenses include uncategorized spending and are net of refunds.
+        Net transfers out equal transfers to off-budget accounts minus transfers back.
+        Transfers between on-budget accounts and Starting Balance entries are excluded.
+        Surplus equals income minus expenses and net transfers out.
+        Surplus rate is surplus divided by income (0.25 means 25%), or null for nonpositive income.
+        Set average to true for one row of monthly averages, counting partial and empty months.
+        The rate then uses total surplus divided by total income for the period.
+        """
+        return Budget.open(path).budget_surplus_trend(start, end, average=average)
 
     @server.tool(annotations=read_only)
     def net_worth(start: date | None = None, end: date | None = None) -> list[NetWorth]:

@@ -6,7 +6,83 @@ from decimal import Decimal
 
 import pytest
 
-from ynab4 import Budget, CategoryBudget, NetWorth, SpecialCategory, TransactionTotal
+from ynab4 import Budget, BudgetSurplus, CategoryBudget, NetWorth, SpecialCategory, TransactionTotal
+
+
+def test_budget_surplus_trend(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["payees"].append({"entityId": "opening", "name": "Starting Balance"})
+    entry = data["transactions"][0]
+    income = {**entry, "categoryId": "Category/__ImmediateIncome__"}
+    data["transactions"].extend([
+        {**income, "payeeId": "opening", "amount": 500},
+        {**income, "amount": 25},
+        {**income, "date": "2026-12-01", "categoryId": "Category/__DeferredIncome__", "amount": 15},
+        {**entry, "date": "2026-12-01", "amount": 2.35},
+        {**entry, "date": "2026-12-01", "amount": -50, "targetAccountId": "c"},
+        {**income, "date": "2027-02-01", "amount": -5},
+    ])
+    data["accounts"].append({"entityId": "c", "accountName": "Savings", "onBudget": True})
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(query_budget)
+    history = saved.budget_surplus_trend()
+    assert history == [
+        BudgetSurplus(date(2026, 11, 1), date(2026, 11, 30), 25, 10, 0, 15, Decimal("0.6")),
+        BudgetSurplus(date(2026, 12, 1), date(2026, 12, 31), 15, 12, 0, 3, Decimal("0.2")),
+        BudgetSurplus(date(2027, 1, 1), date(2027, 1, 31), 0, 0, 0, 0, None),
+        BudgetSurplus(date(2027, 2, 1), date(2027, 2, 28), -5, 0, 0, -5, None),
+    ]
+    day = date(2026, 12, 1)
+    assert saved.budget_surplus_trend(day, day) == [BudgetSurplus(day, day, 15, 10, 0, 5, Decimal(5) / 15)]
+    assert saved.budget_surplus_trend(average=True) == [
+        BudgetSurplus(date(2026, 11, 1), date(2027, 2, 28), Decimal("8.75"), Decimal("5.5"),
+                      0, Decimal("3.25"), Decimal(13) / 35),
+    ]
+    with pytest.raises(ValueError):
+        saved.budget_surplus_trend(day, date(2026, 11, 30))
+
+
+def test_budget_surplus_mortgage_payments(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["accounts"][1].update(accountName="Mortgage", accountType="Mortgage")
+    entry = data["transactions"][0]
+    income = {**entry, "categoryId": "Category/__ImmediateIncome__", "amount": 100}
+    data["transactions"] = [
+        income,
+        {**entry, "amount": -50, "targetAccountId": "b"},
+        {**entry, "amount": -50, "categoryId": None},
+        {**income, "date": "2026-12-01"},
+        {**entry, "date": "2026-12-01", "amount": -50, "subTransactions": [
+            {"amount": -40, "categoryId": "mortgage", "targetAccountId": "b"},
+            {"amount": -10, "categoryId": "interest"},
+        ]},
+        {**entry, "date": "2026-12-01", "amount": -75},
+        {**entry, "date": "2026-12-01", "accountId": "b", "amount": 40, "targetAccountId": "a"},
+    ]
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(query_budget)
+    assert saved.budget_surplus_trend() == [
+        BudgetSurplus(date(2026, 11, 1), date(2026, 11, 30), 100, 50, 50, 0, 0),
+        BudgetSurplus(date(2026, 12, 1), date(2026, 12, 31), 100, 85, 40, -25, Decimal("-0.25")),
+    ]
+    assert saved.budget_surplus_trend(average=True) == [
+        BudgetSurplus(date(2026, 11, 1), date(2026, 12, 31), 100, Decimal("67.5"), 45,
+                      Decimal("-12.5"), Decimal("-0.125")),
+    ]
+
+
+def test_negative_surplus_rate(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    data["transactions"].append({
+        **data["transactions"][0], "categoryId": "Category/__ImmediateIncome__", "amount": 8,
+    })
+    snapshot.write_text(json.dumps(data))
+    saved = Budget.open(query_budget)
+    assert saved.budget_surplus_trend()[0].surplus_rate == Decimal("-0.25")
+    assert saved.budget_surplus_trend(average=True)[0].surplus_rate == Decimal("-2.04375")
 
 
 def test_liquidity_buffer(query_budget):

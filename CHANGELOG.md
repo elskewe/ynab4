@@ -8,6 +8,9 @@ It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses
 
 ### Added
 
+- Use `Budget.budget_surplus_trend()` or the MCP `budget_surplus_trend` tool to track monthly income, expenses, net transfers out of the budget, surplus and surplus rate.
+  Both count income when received and exclude transfers between on-budget accounts and starting balances.
+  Set `average` to return one row of monthly averages for the selected period.
 - Use `Budget.liquidity_buffer()` or the MCP `liquidity_buffer` tool to see how many months of expenses your cash covers.
   Both compare today's Checking, Savings and Cash working balances with average monthly spending over the last three (by default) complete calendar months.
 - Read the saved account type with `Account.account_type`.
