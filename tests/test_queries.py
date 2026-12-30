@@ -44,6 +44,19 @@ def test_budget_surplus_trend(query_budget):
         saved.budget_surplus_trend(day, date(2026, 11, 30))
 
 
+def test_budget_surplus_ignores_reserved_category_ids(query_budget):
+    snapshot = query_budget / "data/device/Budget.yfull"
+    data = json.loads(snapshot.read_text())
+    entry = data["transactions"][0]
+    data["transactions"] = [
+        {**entry, "categoryId": "ynab4:transfer"},
+        {**entry, "categoryId": "ynab4:off-budget"},
+    ]
+    snapshot.write_text(json.dumps(data))
+    report, = Budget.open(query_budget).budget_surplus_trend()
+    assert report.expenses == report.net_transfers_out == report.surplus == 0
+
+
 def test_budget_surplus_mortgage_payments(query_budget):
     snapshot = query_budget / "data/device/Budget.yfull"
     data = json.loads(snapshot.read_text())
